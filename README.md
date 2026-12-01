@@ -69,6 +69,114 @@ CO2e per tonne = rate × leg distance: kg of CO2e for each tonne of cargo carrie
 CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs
 ```
 
+### Separate pickups and deliveries
+
+Three trucks collect from three shippers and bring the cargo to Felixstowe, where it is consolidated into one 20-foot container for Shanghai. Two trucks then deliver it to two consignees. Each `PickupRun` and each `DeliveryRun` is one truck. Each leg's CO2e is charged on the weight that truck carries, not on the whole shipment. [Several pickups and deliveries](#several-pickups-and-deliveries) covers the rules.
+
+```java
+import io.github.skuirrels.traderouter.TradeRoutes;
+import io.github.skuirrels.traderouter.movements.DeliveryRun;
+import io.github.skuirrels.traderouter.movements.MovementPlan;
+import io.github.skuirrels.traderouter.movements.PickupRun;
+import io.github.skuirrels.traderouter.movements.TransportMode;
+import io.github.skuirrels.traderouter.movements.Waypoint;
+
+var plan = MovementPlan
+    .fromPickups(
+        // Run 1: truck 1 collects 450 kg at GBMNC, straight to the hub
+        PickupRun.firstCollectionAt(Waypoint.place("GBMNC"), 450.0, null)
+            .to(Waypoint.port("GBFXT"), TransportMode.ROAD),
+
+        // Run 2: truck 2 collects 1,200 kg at GBBHM, straight to the hub
+        PickupRun.firstCollectionAt(Waypoint.place("GBBHM"), 1200.0, null)
+            .to(Waypoint.port("GBFXT"), TransportMode.ROAD),
+
+        // Run 3: truck 3 collects 830 kg at GBCVT, straight to the hub
+        PickupRun.firstCollectionAt(Waypoint.place("GBCVT"), 830.0, null)
+            .to(Waypoint.port("GBFXT"), TransportMode.ROAD))
+
+    // Main carriage: consolidated into one 20-foot container at the hub
+    .thenTo(Waypoint.port("CNSHA"), TransportMode.SEA)
+
+    .deliverToEach(
+        // Run 1: truck 1 drops 1,650 kg at CNHGH
+        DeliveryRun.firstDropAt(Waypoint.place("CNHGH"), TransportMode.ROAD, 1650.0, null),
+
+        // Run 2: truck 2 drops 830 kg at CNNKG
+        DeliveryRun.firstDropAt(Waypoint.place("CNNKG"), TransportMode.ROAD, 830.0, null));
+
+var movement = TradeRoutes.calculateMovement(plan, null, null, 1.0); // sea options, cargo tonnes, cargo TEU
+
+System.out.println(movement.toText());
+```
+
+The trucks on each side run at the same time, so the modelled minimum follows the critical path: the slowest pickup, the sea leg and the slowest delivery. Distance and CO2e count every leg.
+
+```text
+Leg Kind        Mode  From   To      Distance       Distance basis   Modelled transit time       CO2e rate  CO2e per tonne  CO2e total               Basis  Choke points
+                                                                                     hours      g per t-km  kg per t cargo          kg
+1   Pickup[1]   Road  GBMNC  GBFXT        378 km   circuity_estimate                     6.3           125.0            47.2          21              tonnes
+2   Pickup[2]   Road  GBBHM  GBFXT        260 km   circuity_estimate                     4.3           125.0            32.5          39              tonnes
+3   Pickup[3]   Road  GBCVT  GBFXT        241 km   circuity_estimate                     4.0           125.0            30.1          25              tonnes
+4   Main        Sea   GBFXT  CNSHA     19,497 km    maritime_network                 1,120.5             7.3           143.1       1,431                 teu
+5   Delivery[1] Road  CNSHA  CNHGH        215 km   circuity_estimate                     3.6           125.0            26.9          44              tonnes
+6   Delivery[2] Road  CNSHA  CNNKG        323 km   circuity_estimate                     5.4           125.0            40.4          34              tonnes
+Total                                  20,914 km                                     1,132.2                           230.7       1,594                      for 1 TEU
+Modelled minimum = 669.6 h travel + 414.5 h sea operations + 48 h port handling + 0 h connections = 1,132.2 h (47.2 days)
+Critical path  = legs 1, 4, 6: the slowest pickup run, main carriage and the slowest delivery run
+Distance basis = maritime_network/road_network are network routes; circuity_estimate is a planning estimate; great_circle is straight-line
+Timing         = planning lower bound from configured assumptions; excludes carrier schedules, customs and disruption
+CO2e rate      = grams of CO2e emitted moving 1 tonne 1 km (configured factor for the mode)
+CO2e per tonne = rate × leg distance: kg of CO2e for each tonne of cargo carried over the leg
+CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs; pickup and delivery runs are charged on the load each leg carries
+```
+
+### Milk run and multi-drop
+
+The same cargo, but one truck collects from all three shippers in turn and one truck makes both drops. Chaining `collectFrom` or `dropAt` within one run means the same truck making another stop.
+
+```java
+var plan = MovementPlan
+    .fromPickups(
+        // Run 1: one truck collects at GBMNC, then GBBHM, then GBCVT, then to the hub
+        PickupRun.firstCollectionAt(Waypoint.place("GBMNC"), 450.0, null)              // first collection
+            .collectFrom(Waypoint.place("GBBHM"), TransportMode.ROAD, 1200.0, null)    // second collection
+            .collectFrom(Waypoint.place("GBCVT"), TransportMode.ROAD, 830.0, null)     // third collection
+            .to(Waypoint.port("GBFXT"), TransportMode.ROAD))                           // into the hub
+
+    // Main carriage from the hub
+    .thenTo(Waypoint.port("CNSHA"), TransportMode.SEA)
+
+    .deliverToEach(
+        // Run 1: one truck drops 1,650 kg at CNHGH, then 830 kg at CNNGB
+        DeliveryRun.firstDropAt(Waypoint.place("CNHGH"), TransportMode.ROAD, 1650.0, null)    // first drop
+            .dropAt(Waypoint.place("CNNGB"), TransportMode.ROAD, 830.0, null));               // second drop
+
+var movement = TradeRoutes.calculateMovement(plan, null, null, 1.0);
+
+System.out.println(movement.toText());
+```
+
+The load grows along the milk run, 450 kg, then 1,650 kg, then 2,480 kg into Felixstowe, and shrinks along the multi-drop, so each leg is charged on what is on the truck at the time. With one run on each side, every leg is on the critical path.
+
+```text
+Leg Kind        Mode  From   To      Distance       Distance basis   Modelled transit time       CO2e rate  CO2e per tonne  CO2e total               Basis  Choke points
+                                                                                     hours      g per t-km  kg per t cargo          kg
+1   Pickup[1]   Road  GBMNC  GBBHM        185 km   circuity_estimate                     3.1           125.0            23.2          10              tonnes
+2   Pickup[1]   Road  GBBHM  GBCVT         22 km   circuity_estimate                     0.4           125.0             2.8           5              tonnes
+3   Pickup[1]   Road  GBCVT  GBFXT        241 km   circuity_estimate                     4.0           125.0            30.1          75              tonnes
+4   Main        Sea   GBFXT  CNSHA     19,497 km    maritime_network                 1,120.5             7.3           143.1       1,431                 teu
+5   Delivery[1] Road  CNSHA  CNHGH        215 km   circuity_estimate                     3.6           125.0            26.9          67              tonnes
+6   Delivery[1] Road  CNHGH  CNNGB        145 km   circuity_estimate                     2.4           125.0            18.2          15              tonnes
+Total                                  20,305 km                                     1,134.0                           244.2       1,602                      for 1 TEU
+Modelled minimum = 671.4 h travel + 414.5 h sea operations + 48 h port handling + 0 h connections = 1,134.0 h (47.2 days)
+Distance basis = maritime_network/road_network are network routes; circuity_estimate is a planning estimate; great_circle is straight-line
+Timing         = planning lower bound from configured assumptions; excludes carrier schedules, customs and disruption
+CO2e rate      = grams of CO2e emitted moving 1 tonne 1 km (configured factor for the mode)
+CO2e per tonne = rate × leg distance: kg of CO2e for each tonne of cargo carried over the leg
+CO2e total     = kg of CO2e for this shipment: 73.4 g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs; pickup and delivery runs are charged on the load each leg carries
+```
+
 ### Sea and rail movement
 
 Ship a heavy 40-foot container from Shanghai to Hamburg, forward it by rail to Prague and deliver it by road to Plzeň. A rail leg's endpoints must be UN/LOCODEs recorded as rail terminals or multimodal facilities; `Waypoint.station` declares the rail role and the plan is rejected if the code list disagrees. [Rail routing](#rail-routing) covers under-recorded terminals and supplied track distances.
@@ -384,7 +492,7 @@ var routes = DefaultTradeRouterEngine.getDefault().calculateRoutes(
 
 ### Multi-leg movements
 
-A `MovementPlan` builds a continuous route from typed waypoints and transport modes. Each destination automatically becomes the next leg's origin, so intermediate UN/LOCODEs are stated once. Declared waypoint types and sea, rail and air modes are checked against known UN/LOCODE functions. Pickup and delivery ordering is enforced while the plan is built. Sea legs are routed on the lane network. Road legs use an optional road-network provider or a labelled built-in estimate. Rail legs use a supplied rail route when one is given, otherwise the embedded North American rail network when both ends are near it; other rail legs and air legs use great-circle distance. None of the non-sea modes touches maritime lane points, choke points or sea areas. Default assumed speeds are 60, 80 and 800 km/h for road, rail and air.
+A `MovementPlan` builds a continuous route from typed waypoints and transport modes. Each destination automatically becomes the next leg's origin, so intermediate UN/LOCODEs are stated once. Declared waypoint types and sea, rail and air modes are checked against known UN/LOCODE functions. Pickup and delivery ordering is enforced while the plan is built, and a movement can have [several pickups and deliveries](#several-pickups-and-deliveries). Sea legs are routed on the lane network. Road legs use an optional road-network provider or a labelled built-in estimate. Rail legs use a supplied rail route when one is given, otherwise the embedded North American rail network when both ends are near it; other rail legs and air legs use great-circle distance. None of the non-sea modes touches maritime lane points, choke points or sea areas. Default assumed speeds are 60, 80 and 800 km/h for road, rail and air.
 
 <p align="center">
   <img src="docs/diagrams/movement-flow.svg" alt="Movement flow: a typed MovementPlan builds continuous legs, resolves each leg's locations, routes sea legs on Marnet, resolves road distance from a road provider or fallback estimate, routes North American rail legs on the NARN rail network, and measures other rail legs and air legs by great-circle distance" width="70%">
@@ -431,6 +539,66 @@ Coordinates of exactly (0, 0) are what many systems store when no position was c
 A road or rail leg whose two ends are the same place is exactly 0 km, with `distance_basis` `great_circle` and no `distance_warning`. Nothing is routed or estimated, so no road-network provider is called. A supplied route for the leg still takes precedence.
 
 Each resolved location reports its `source()`. UNECE provides coordinates for 92,693 of the 116,022 embedded codes, 8,177 of them from codes added from the UNECE 2025-1 release. The single [coordinate supplement](traderouter/src/main/resources/io/github/skuirrels/traderouter/data/unlocode-supplement.json.gz) supplies 20,850 more: 43 hand-reviewed entries, 17,753 GeoNames entries selected through explicit UN/LOCODE links with matching country and place name or recorded alternate name, 414 sea ports placed from the World Port Index, Wikidata and GeoNames, 1,143 airports placed from OurAirports by their IATA code, country and name, 13 reviewed corrections of GeoNames links that named a namesake, and 1,485 codes placed add-only from a November 2026 GeoNames snapshot and Wikidata, each confirmed in its UNECE subdivision where it has one. Every entry records its source, and GeoNames entries include their geonameId. The supplement fills codes UNECE publishes without coordinates, and 166 reviewed rows replace UNECE coordinates shown to be wrong: 147 that fall far outside their country and 19 that disagree with the port list by more than 50 km where the code's own World Port Index or GeoNames record sides with the port list. The remaining 2,481 codes have no verified position in these sources; see the [review list](docs/unlocode-unresolved.csv). Codes that neither list can place still need a caller coordinate or resolver, and the error for one names the place and its functions. An unknown code throws an `IllegalArgumentException` naming the code rather than guessing. Some port codes occur more than once in the upstream list. Resolution chooses between them as a code-only route does; on `PortDatabase`, code-only `getByCode` throws when ambiguous, `getByCodeCandidates` returns every record, and `getByCode(code, near)` disambiguates geographically.
+
+#### Several pickups and deliveries
+
+A movement can collect from several places and deliver to several places. Each truck, or other vehicle, is a run. `MovementPlan.fromPickups` takes one `PickupRun` per truck, and every run ends at the same hub, where main carriage starts. `deliverToEach` takes one `DeliveryRun` per truck, and every run starts where main carriage ends. A run with one stop is a direct collection or delivery; a run with several stops is a milk run or a multi-drop, visiting them in the order given.
+
+```java
+var plan = MovementPlan
+    .fromPickups(
+        // Run 1: single collection of 450 kg, GBMNC straight to the hub
+        PickupRun.firstCollectionAt(Waypoint.place("GBMNC"), 450.0, null)
+            .to(Waypoint.port("GBFXT"), TransportMode.ROAD),
+
+        // Run 2: milk run, collects 1,200 kg at GBBHM, then 830 kg at GBCVT, then to the hub
+        PickupRun.firstCollectionAt(Waypoint.place("GBBHM"), 1200.0, null)            // first collection
+            .collectFrom(Waypoint.place("GBCVT"), TransportMode.ROAD, 830.0, null)    // second collection
+            .to(Waypoint.port("GBFXT"), TransportMode.ROAD))                          // into the hub
+
+    // Main carriage from the hub
+    .thenTo(Waypoint.port("CNSHA"), TransportMode.SEA)
+
+    .deliverToEach(
+        // Run 1: single drop, CNSHA straight to CNSZX
+        DeliveryRun.firstDropAt(Waypoint.place("CNSZX"), TransportMode.ROAD),
+
+        // Run 2: multi-drop, CNSHA to CNHGH, then on to CNNGB
+        DeliveryRun.firstDropAt(Waypoint.place("CNHGH"), TransportMode.ROAD)    // first drop
+            .dropAt(Waypoint.place("CNNGB"), TransportMode.ROAD));              // second drop
+
+var movement = TradeRoutes.calculateMovement(plan);
+```
+
+The plan has one leg per stop. Runs are named `1`, `2` and so on in the order given:
+
+| Leg | Kind | Run | From | To | Load |
+|---|---|---|---|---|---|
+| 1 | Pickup | 1 | GBMNC | GBFXT | 450 kg |
+| 2 | Pickup | 2 | GBBHM | GBCVT | 1,200 kg |
+| 3 | Pickup | 2 | GBCVT | GBFXT | 2,030 kg |
+| 4 | Main | | GBFXT | CNSHA | 2,480 kg |
+| 5 | Delivery | 1 | CNSHA | CNSZX | 827 kg, an equal share |
+| 6 | Delivery | 2 | CNSHA | CNHGH | 1,653 kg, two equal shares |
+| 7 | Delivery | 2 | CNHGH | CNNGB | 827 kg, an equal share |
+
+Calling `pickupTo` more than once before any other leg, or `deliverTo` more than once at the end, builds a single milk run or multi-drop without the run types. A plan built only with `from`, `pickupTo`, `thenTo` and `deliverTo` once each routes exactly as before. `isComplete()` is true once the plan has reached delivery; a plan ended by `deliverTo` still accepts further drops with `deliverTo`, and one ended by `deliverToEach` accepts no more legs.
+
+**Cargo and CO2e.** The weight argument on a stop is the weight in kilograms collected or dropped there, and the TEU argument marks a full-container pickup or drop; pass `null` for either when it is not known. The load on each leg follows from its run's stops, so it grows along a milk run and shrinks along a multi-drop, and each leg's CO2e is charged on its own load. Main carriage carries the movement's cargo tonnes and TEU; without them, it carries everything collected. Stops without a weight share whatever is left of the movement's weight equally, and those legs report `co2e_basis` `even_split`. With only a total weight, three separate pickups each carry a third rather than the whole shipment, so the pickup weight is not counted three times. Stop weights that add up to more than the movement's weight, or that leave nothing for the stops without one, or deliveries that add up to more than main carriage brought, throw an `IllegalArgumentException`, as does a side where some stops have a weight and others do not with no total to share. With no stop weights and no movement cargo at all, legs report CO2e per tonne only, as before. The movement's TEU count is never shared across stops, because collections and drops are usually loose cargo. A single pickup or delivery without stop cargo is charged on the movement's cargo, as before.
+
+**Time.** Runs on one side happen at the same time, so `totalTransitHours()` and the time components are taken along `criticalPath()`: the slowest pickup run, main carriage, then the slowest delivery run. Distance, `lengthByMode()` and `totalCo2eKg()` add up every leg. A tonne of cargo travels only one pickup and one delivery run, so `totalCo2eKgPerTonne()` follows the highest-emitting run on each side. `MovementResult.runs()` gives each run's length, time and CO2e. For a movement that is one chain of legs, every total is the same as before.
+
+**Output.** Run legs carry `run`, and legs whose load came from their run carry `cargo_kg` and, for containers, `cargo_teu`. `LegResult.run()`, `cargoKg()` and `cargoTeu()` return the same. `toText()` shows the run after the kind, such as `Pickup[2]`, and names the critical path. Code that builds `MovementLeg`s directly sets the run and stop cargo with `withRun`, `withStopKg` and `withStopTeu`; legs of a run must be consecutive, pickups first and deliveries last. The text form takes a run label and stop cargo, weight and TEU in either order:
+
+```text
+Pickup[1] Place GBMNC to Port GBFXT Road 450 kg
+Pickup[2] Place GBBHM to Place GBCVT Road 1,200 kg
+Pickup[2] Place GBCVT to Port GBFXT Road 830 kg
+Port GBFXT to Port CNSHA Sea
+Delivery[1] Port CNSHA to Place CNSZX Road
+Delivery[2] Port CNSHA to Place CNHGH Road
+Delivery[2] Place CNHGH to Place CNNGB Road
+```
 
 ### Road routing
 
@@ -972,6 +1140,9 @@ The Java library is a faithful port: the embedded data is byte-identical, the al
 | `[Flags] LocationFunctions` | `Set<LocationFunction>` |
 | `SeaArea.RedSea`, `SeaArea.Catalogue`, `SeaArea.ValidSeaAreas` | `SeaArea.RED_SEA`, `SeaArea.getCatalogue()`, `SeaArea.getValidSeaAreas()`; `SeaAreaInfo` and `SeaAreaTraversal` are records; the internal `SeaAreaIndex` is reached through `SeaArea.traverse` |
 | `RailServiceAllowance.ClassIRailroads`, `CountClassIInterchanges(IEnumerable<(string? Owner, double Km)>)` | `RailServiceAllowance.CLASS_I_RAILROADS`, `countClassIInterchanges(Iterable<TrackSegment>)` |
+| Static `PickupRun.CollectFrom(origin, kg: 450)` and `DeliveryRun.DropAt(stop, mode, kg: 400)` start a run; `CollectFrom(stop, mode)` and the `DropAt` extension method add stops | `PickupRun.firstCollectionAt(origin, 450.0, null)` and `DeliveryRun.firstDropAt(stop, mode, 400.0, null)` start a run, with overloads that leave out the cargo; `collectFrom(stop, mode)` and `dropAt(stop, mode)` add stops. The starters have their own names because Java lets a static method be called through an instance, so a chained `dropAt` named like the starter would silently begin a new run |
+| `new MovementLeg(...) { Run = "A", StopKg = 450 }` | `new MovementLeg(...).withRun("A").withStopKg(450.0)`, each `with` method returning a copy |
+| `MovementPlan` keeps whether it is complete private | `MovementPlan.isComplete()`, true once the plan has a delivery leg; `deliverTo` can still add a drop, and nothing can follow `deliverToEach` |
 | `ArgumentException`, `ArgumentOutOfRangeException` | `IllegalArgumentException` |
 | `InvalidOperationException` | `IllegalStateException` |
 | Exception messages and the `distance_warning` and `location_warning` texts name .NET members, such as `MovementRequest.Coordinates` and `MovementRequest.RailRouteOverrides` | The same texts name the Java accessors, such as `MovementRequest.getCoordinates()` and `MovementRequest.getRailRouteOverrides()`; the rest of each message is identical |

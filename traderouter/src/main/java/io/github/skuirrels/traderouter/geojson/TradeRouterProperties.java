@@ -31,6 +31,7 @@ public final class TradeRouterProperties {
     private Integer leg;
     private String mode;
     private String kind;
+    private String run;
     private String from;
     private String to;
     private Double portHours;
@@ -49,6 +50,8 @@ public final class TradeRouterProperties {
     private Double co2eGramsPerTeuKm;
     private Double co2eKg;
     private String co2eBasis;
+    private Double cargoKg;
+    private Double cargoTeu;
     private String airService;
 
     /** Total route length in the requested units. JSON: {@code length}. */
@@ -322,6 +325,20 @@ public final class TradeRouterProperties {
         return this;
     }
 
+    /**
+     * Name of the pickup or delivery run the leg belongs to, when the movement names its runs, or null. Movement legs
+     * only. JSON: {@code run}.
+     */
+    public String getRun() {
+        return run;
+    }
+
+    /** Sets the run name. */
+    public TradeRouterProperties setRun(String run) {
+        this.run = run;
+        return this;
+    }
+
     /** Code or name of the leg's start location, or null. JSON: {@code from}. */
     public String getFrom() {
         return from;
@@ -549,7 +566,8 @@ public final class TradeRouterProperties {
     /**
      * How {@link #getCo2eKg()} was derived: "tonnes", "teu", or "teu_average_weight" when the leg was charged at the
      * GLEC average of 10 t per TEU (no weight given, or a road or rail leg whose stated weight is below that average).
-     * JSON: {@code co2e_basis}.
+     * "even_split" marks a pickup or delivery leg whose load includes an equal share of the movement's weight, given
+     * to stops that state none. JSON: {@code co2e_basis}.
      */
     public String getCo2eBasis() {
         return co2eBasis;
@@ -558,6 +576,34 @@ public final class TradeRouterProperties {
     /** Sets the CO2e basis. */
     public TradeRouterProperties setCo2eBasis(String co2eBasis) {
         this.co2eBasis = co2eBasis;
+        return this;
+    }
+
+    /**
+     * Load the leg was charged on, in kilograms, when it was worked out from the stops of a pickup or delivery run
+     * rather than taken from the movement, or null. Movement legs only. JSON: {@code cargo_kg}.
+     */
+    public Double getCargoKg() {
+        return cargoKg;
+    }
+
+    /** Sets the run load in kilograms. */
+    public TradeRouterProperties setCargoKg(Double cargoKg) {
+        this.cargoKg = cargoKg;
+        return this;
+    }
+
+    /**
+     * Containers the leg was charged on, in TEU, when worked out from the stops of a pickup or delivery run, or null.
+     * Movement legs only. JSON: {@code cargo_teu}.
+     */
+    public Double getCargoTeu() {
+        return cargoTeu;
+    }
+
+    /** Sets the run load in TEU. */
+    public TradeRouterProperties setCargoTeu(Double cargoTeu) {
+        this.cargoTeu = cargoTeu;
         return this;
     }
 

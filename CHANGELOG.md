@@ -2,6 +2,24 @@
 
 All notable changes to TradeRouter.Java are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Version numbers follow TradeRouter.Net, whose [changelog](https://github.com/skuirrels/TradeRouter.Net/blob/main/CHANGELOG.md) records the same routing, data and emissions changes.
 
+## [Unreleased]
+
+Ported from TradeRouter.Net 2.19.0 at `be056ab` (`c80597e`, `8ae9e52`, `67d092f`). No embedded data changed.
+
+### Added
+
+- A movement can have several pickups and several deliveries. `MovementPlan.fromPickups` takes one `PickupRun` per truck, each starting with `PickupRun.firstCollectionAt`, collecting at further stops with `collectFrom` and ending at the hub with `to`; `deliverToEach` takes one `DeliveryRun` per truck, each starting with `DeliveryRun.firstDropAt` and dropping at further stops with `dropAt`. The run starters are named differently from .NET's static `CollectFrom` and `DropAt` because Java lets a static method be called through an instance, so a chained `dropAt` would otherwise silently start a new run. A run with several stops is a milk run or a multi-drop. Calling `pickupTo` or `deliverTo` again builds a single milk run or multi-drop. `MovementLeg` gains `run()`, `stopKg()` and `stopTeu()`, set with `withRun`, `withStopKg` and `withStopTeu` for code that builds legs directly, and the text form accepts `Pickup[A] GBMNC to Port GBFXT Road 450 kg`, with weight and TEU in either order.
+- Each leg's CO2e is charged on its own load, worked out from the cargo collected or dropped at each stop. Stops without a weight share whatever is left of the movement's weight equally and report `co2e_basis` `even_split`. Stop weights above the movement's weight, stop weights that leave nothing for the stops without one, or deliveries above what main carriage brought, throw an `IllegalArgumentException`. A weight estimated from the TEU count is shared among stops but never limits them.
+- `MovementResult.runs()` reports each run's length, time and CO2e as a `RunResult`, and `MovementResult.criticalPath()` lists the legs the time totals follow: the slowest pickup run, main carriage and the slowest delivery run. `LegResult` gains `run()`, `cargoKg()` and `cargoTeu()`; `TradeRouterProperties` gains `getRun()`, `getCargoKg()` and `getCargoTeu()`, written as `run`, `cargo_kg` and `cargo_teu` on run legs only. `toText()` shows the run after the kind and names the critical path.
+
+### Changed
+
+- Movements that are one chain of legs route, time and charge exactly as before, and their JSON is unchanged. Request validation is looser: a second pickup leg, or a delivery leg that is not the last, is accepted when it forms a run, and the errors for legs out of order now read "Pickup leg 3 must come before every main-carriage and delivery leg" and "Delivery leg 1 must come after every pickup and main-carriage leg". `deliverTo` no longer closes a plan to a further `deliverTo`; `MovementPlan.isComplete()`, which .NET does not have, stays true once the plan has reached delivery.
+
+### Fixed
+
+- The text parser reads every run of whitespace, as .NET's `char.IsWhiteSpace` defines it, as one separator before matching, so a line padded with long runs of spaces is rejected quickly and a run label such as `Pickup[Shipper  A]` is read as `Shipper A`. A line padded with non-ASCII whitespace, such as a no-break space, now parses as it does in .NET.
+
 ## [2.18.0] - 2026-11-24
 
 Ported from TradeRouter.Net 2.18.0 at `4fd891e`. Every embedded data file is byte-identical to TradeRouter.Net 2.18.0.

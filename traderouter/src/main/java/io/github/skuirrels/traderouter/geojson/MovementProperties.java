@@ -42,7 +42,10 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Sum of leg travelling durations in hours. */
+    /**
+     * Sum of leg travelling durations in hours along the critical path: every leg of a single chain, otherwise the
+     * slowest pickup run, main carriage and the slowest delivery run.
+     */
     public double getTotalDurationHours() {
         return totalDurationHours;
     }
@@ -53,7 +56,10 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Sum of port hours across sea legs. */
+    /**
+     * Sum of port hours across sea legs along the critical path: every leg of a single chain, otherwise the slowest
+     * pickup run, main carriage and the slowest delivery run.
+     */
     public double getTotalPortHours() {
         return totalPortHours;
     }
@@ -64,7 +70,10 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Sum of sea-service operational allowances. */
+    /**
+     * Sum of sea-service operational allowances along the critical path: every leg of a single chain, otherwise the
+     * slowest pickup run, main carriage and the slowest delivery run.
+     */
     public double getTotalOperationalAllowanceHours() {
         return totalOperationalAllowanceHours;
     }
@@ -75,7 +84,10 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Sum of transshipment connection hours. */
+    /**
+     * Sum of transshipment connection hours along the critical path: every leg of a single chain, otherwise the slowest
+     * pickup run, main carriage and the slowest delivery run.
+     */
     public double getTotalConnectionHours() {
         return totalConnectionHours;
     }
@@ -86,7 +98,10 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Sum of rail terminal hours. */
+    /**
+     * Sum of rail terminal hours along the critical path: every leg of a single chain, otherwise the slowest pickup
+     * run, main carriage and the slowest delivery run.
+     */
     public double getTotalRailTerminalHours() {
         return totalRailTerminalHours;
     }
@@ -97,7 +112,10 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Sum of rail interchange hours. */
+    /**
+     * Sum of rail interchange hours along the critical path: every leg of a single chain, otherwise the slowest pickup
+     * run, main carriage and the slowest delivery run.
+     */
     public double getTotalRailInterchangeHours() {
         return totalRailInterchangeHours;
     }
@@ -108,7 +126,10 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Sum of rail border-crossing hours. */
+    /**
+     * Sum of rail border-crossing hours along the critical path: every leg of a single chain, otherwise the slowest
+     * pickup run, main carriage and the slowest delivery run.
+     */
     public double getTotalBorderHours() {
         return totalBorderHours;
     }
@@ -119,7 +140,10 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Modelled minimum hours across all legs. */
+    /**
+     * Modelled minimum hours along the critical path: every leg of a single chain, otherwise the slowest pickup run,
+     * main carriage and the slowest delivery run.
+     */
     public double getTotalTransitHours() {
         return totalTransitHours;
     }
@@ -141,7 +165,10 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Sum of leg CO2e per tonne of cargo, in kilograms. */
+    /**
+     * CO2e per tonne of cargo in kilograms, summed over every leg of a single chain, otherwise along the
+     * highest-emitting pickup run, main carriage and the highest-emitting delivery run.
+     */
     public double getTotalCo2eKgPerTonne() {
         return totalCo2eKgPerTonne;
     }
@@ -174,7 +201,7 @@ public final class MovementProperties {
         return this;
     }
 
-    /** Sum of leg CO2e in kilograms when a cargo weight or TEU count is stated, or null. */
+    /** Sum of CO2e in kilograms over every leg, when a cargo weight, TEU count or stop weight gives one, or null. */
     public Double getTotalCo2eKg() {
         return totalCo2eKg;
     }

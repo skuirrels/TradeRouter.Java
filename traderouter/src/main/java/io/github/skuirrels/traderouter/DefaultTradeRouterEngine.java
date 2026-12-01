@@ -14,7 +14,7 @@ import io.github.skuirrels.traderouter.locations.LocationFunction;
 import io.github.skuirrels.traderouter.locations.UnLocode;
 import io.github.skuirrels.traderouter.locations.UnLocodeDatabase;
 import io.github.skuirrels.traderouter.movements.CorridorAllowance;
-import io.github.skuirrels.traderouter.movements.LegKind;
+import io.github.skuirrels.traderouter.movements.EmissionFactors;
 import io.github.skuirrels.traderouter.movements.LegResult;
 import io.github.skuirrels.traderouter.movements.Location;
 import io.github.skuirrels.traderouter.movements.LocationResolver;
@@ -412,6 +412,21 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
         Set<String> seaPortCodes = codesUsedOnlyAsSeaPorts(request);
         List<MovementLeg> legs = request.getLegs();
         List<LegResult> legResults = new ArrayList<>(legs.size());
+        MovementTopology topology;
+        MovementCargo.LegCargo[] legCargo;
+        try {
+            topology = MovementTopology.build(legs);
+            legCargo = MovementCargo.resolve(request, topology);
+
+            // Runs that do not meet are rejected before any leg is routed, so no road-route provider is called for
+            // them. A single chain keeps checking leg by leg, as it always has, so its errors arrive in the same order.
+            if (!topology.isChain()) {
+                checkRunsJoin(request, topology, resolvedByCode, seaPortCodes);
+            }
+        } catch (RuntimeException e) {
+            return CompletableFuture.failedFuture(e);
+        }
+
         CompletableFuture<MovementResult> result = new CompletableFuture<>();
         AtomicReference<CompletableFuture<?>> inFlight = new AtomicReference<>();
         result.whenComplete((ignored, error) -> {
@@ -428,7 +443,8 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
                 if (result.isDone()) {
                     throw new CancellationException("The movement calculation was cancelled.");
                 }
-                return calculateLeg(index, request, allowProvider, seaOptions, units, resolvedByCode, seaPortCodes, legResults, inFlight);
+                return calculateLeg(index, request, allowProvider, seaOptions, units, resolvedByCode, seaPortCodes,
+                        topology, legCargo, legResults, inFlight);
             });
         }
 
@@ -450,6 +466,8 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
             DistanceUnit units,
             Map<ResolutionKey, Resolution> resolvedByCode,
             Set<String> seaPortCodes,
+            MovementTopology topology,
+            MovementCargo.LegCargo[] legCargo,
             List<LegResult> legResults,
             AtomicReference<CompletableFuture<?>> inFlight) {
         List<MovementLeg> legs = request.getLegs();
@@ -464,13 +482,8 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
         validateWaypoint(sequence, "from", leg.fromKind(), leg.mode(), from, request.getAdditionalLocationFunctions());
         validateWaypoint(sequence, "to", leg.toKind(), leg.mode(), to, request.getAdditionalLocationFunctions());
 
-        if (index > 0) {
-            ResolvedLocation prior = legResults.get(legResults.size() - 1).to();
-            if (Haversine.distanceKm(prior.coordinate(), from.coordinate()) > SAME_PLACE_KM) {
-                throw new IllegalArgumentException(
-                        "Leg " + sequence + " starts at " + from.label() + ", but leg " + (sequence - 1) + " ends at "
-                                + prior.label() + ". Movement legs must form one continuous chain.");
-            }
+        for (int prior : topology.predecessors().get(index)) {
+            checkJoin(topology, topology.isChain(), prior, legResults.get(prior).to(), index, from);
         }
 
         CompletableFuture<GeoJsonFeature> featureFuture;
@@ -501,7 +514,8 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
             properties.setTo(to.label());
             properties.setLocationWarning(Objects.equals(fromWarning, toWarning) ? fromWarning : join(fromWarning, toWarning));
             boolean isSea = leg.mode() == TransportMode.SEA;
-            boolean followsSeaLeg = isSea && sequence > 1 && legs.get(sequence - 2).mode() == TransportMode.SEA;
+            boolean followsSeaLeg = isSea && topology.predecessors().get(index).stream()
+                    .anyMatch(prior -> legs.get(prior).mode() == TransportMode.SEA);
             properties.setPortHours(isSea ? 2.0 * request.getPortDwellHours() : 0.0);
             if (isSea) {
                 CorridorAllowance allowance = request.getSeaOperationalAllowance() != null
@@ -540,24 +554,102 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
                     + railAllowanceHours);
             boolean northAmericanRail = leg.mode() == TransportMode.RAIL
                     && RailLegs.isNorthAmerican(from, to, request, railGraph());
-            applyEmissions(feature, leg, units, request, northAmericanRail);
+            MovementCargo.LegCargo cargo = legCargo[index];
+            // Movement cargo is passed as stated, so a chain's figures are unchanged to the last digit.
+            Double cargoTonnes = cargo.fromMovement() ? request.getCargoTonnes() : cargo.kg() == null ? null : cargo.kg() / 1000.0;
+            applyEmissions(feature, leg, units, request.getEmissions(), cargoTonnes, cargo.teu(), northAmericanRail);
+            if (cargo.evenSplit() && properties.getCo2eKg() != null) {
+                properties.setCo2eBasis("even_split");
+            }
+            properties.setRun(leg.run());
+            if (!cargo.fromMovement()) {
+                properties.setCargoKg(cargo.kg());
+                properties.setCargoTeu(cargo.teu());
+            }
 
-            legResults.add(new LegResult(sequence, leg, from, to, feature));
+            legResults.add(new LegResult(sequence, leg, from, to, feature, cargo.kg(), cargo.teu()));
         });
     }
 
     /**
+     * Resolves every leg's ends and checks that each leg starts where the legs before it end, that pickup runs with
+     * no main carriage or delivery after them all end at one place, and that delivery runs with nothing before them
+     * all start at one place. Nothing is routed, so a mismatch is reported before any provider is called.
+     */
+    private void checkRunsJoin(
+            MovementRequest request,
+            MovementTopology topology,
+            Map<ResolutionKey, Resolution> resolvedByCode,
+            Set<String> seaPortCodes) {
+        List<MovementLeg> legs = request.getLegs();
+        ResolvedLocation[] from = new ResolvedLocation[legs.size()];
+        ResolvedLocation[] to = new ResolvedLocation[legs.size()];
+        for (int i = 0; i < legs.size(); i++) {
+            from[i] = resolveLocation(legs.get(i).from(), request, resolvedByCode, seaPortCodes).resolved();
+            to[i] = resolveLocation(legs.get(i).to(), request, resolvedByCode, seaPortCodes).resolved();
+        }
+
+        for (int i = 0; i < legs.size(); i++) {
+            for (int prior : topology.predecessors().get(i)) {
+                checkJoin(topology, false, prior, to[prior], i, from[i]);
+            }
+        }
+
+        if (topology.mainLegs().isEmpty() && topology.deliveryRuns().isEmpty()) {
+            checkSamePlace(topology.pickupRuns().stream().map(MovementTopology.Run::lastLeg).toList(), to, "ends",
+                    "Every pickup run must end at the same place.");
+        }
+        if (topology.mainLegs().isEmpty() && topology.pickupRuns().isEmpty()) {
+            checkSamePlace(topology.deliveryRuns().stream().map(run -> run.legs().get(0)).toList(), from, "starts",
+                    "Every delivery run must start at the same place.");
+        }
+    }
+
+    private static void checkSamePlace(List<Integer> legs, ResolvedLocation[] places, String verb, String rule) {
+        for (int j = 1; j < legs.size(); j++) {
+            ResolvedLocation first = places[legs.get(0)];
+            ResolvedLocation other = places[legs.get(j)];
+            if (Haversine.distanceKm(first.coordinate(), other.coordinate()) > SAME_PLACE_KM) {
+                throw new IllegalArgumentException(
+                        "Leg " + (legs.get(j) + 1) + " " + verb + " at " + other.label() + ", but leg " + (legs.get(0) + 1)
+                                + " " + verb + " at " + first.label() + ". " + rule);
+            }
+        }
+    }
+
+    /** Throws when leg {@code index} does not start where leg {@code prior} ends. */
+    private static void checkJoin(
+            MovementTopology topology,
+            boolean isChain,
+            int prior,
+            ResolvedLocation priorEnd,
+            int index,
+            ResolvedLocation start) {
+        if (Haversine.distanceKm(priorEnd.coordinate(), start.coordinate()) <= SAME_PLACE_KM) {
+            return;
+        }
+
+        throw new IllegalArgumentException(
+                "Leg " + (index + 1) + " starts at " + start.label() + ", but leg " + (prior + 1) + " ends at "
+                        + priorEnd.label() + ". "
+                        + (isChain || topology.runOf().get(prior) == topology.runOf().get(index)
+                                ? "Movement legs must form one continuous chain."
+                                : "Every pickup run must end, and every delivery run start, where main carriage meets them."));
+    }
+
+    /**
      * Stamps the leg with its GLEC-style CO2e figures: intensity in g per tonne-km, kg per tonne of cargo for
-     * the leg, and absolute kg when the request states a cargo weight. Length is converted to kilometres first.
+     * the leg, and absolute kg when the leg has a cargo weight or TEU count. Length is converted to kilometres first.
      */
     private static void applyEmissions(
             GeoJsonFeature feature,
             MovementLeg leg,
             DistanceUnit units,
-            MovementRequest request,
+            EmissionFactors factors,
+            Double cargoTonnes,
+            Double cargoTeu,
             boolean northAmericanRail) {
         TransportMode mode = leg.mode();
-        var factors = request.getEmissions();
         TradeRouterProperties properties = feature.properties();
         double lengthKm = properties.getLength() / (units.conversionFactorFromMeters() * 1000.0);
         double gramsPerTonneKm = northAmericanRail
@@ -571,10 +663,10 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
         properties.setCo2eGramsPerTonneKm(gramsPerTonneKm);
         properties.setCo2eKgPerTonne(kgPerTonne);
 
-        if (mode == TransportMode.SEA && request.getCargoTeu() != null) {
+        if (mode == TransportMode.SEA && cargoTeu != null) {
             // Sea legs are charged per container when a TEU count is known: a light box still moves a whole slot.
             properties.setCo2eGramsPerTeuKm(factors.getSeaGramsPerTeuKm());
-            properties.setCo2eKg(factors.getSeaGramsPerTeuKm() * request.getCargoTeu() * lengthKm / 1000.0);
+            properties.setCo2eKg(factors.getSeaGramsPerTeuKm() * cargoTeu * lengthKm / 1000.0);
             properties.setCo2eBasis("teu");
             return;
         }
@@ -583,23 +675,23 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
         // whole truck or wagon slot, and the per-tonne default factors assume an average load, so these legs are
         // charged on at least the GLEC average weight per TEU. The stated weight is used only when it exceeds that.
         // Air is not containerised in TEU terms and keeps the stated weight.
-        Double containerTonnes = request.getCargoTeu() != null && (mode == TransportMode.ROAD || mode == TransportMode.RAIL)
-                ? request.getCargoTeu() * factors.getAverageTonnesPerTeu()
+        Double containerTonnes = cargoTeu != null && (mode == TransportMode.ROAD || mode == TransportMode.RAIL)
+                ? cargoTeu * factors.getAverageTonnesPerTeu()
                 : null;
 
-        if (request.getCargoTonnes() != null && !(containerTonnes != null && containerTonnes > request.getCargoTonnes())) {
-            properties.setCo2eKg(kgPerTonne * request.getCargoTonnes());
+        if (cargoTonnes != null && !(containerTonnes != null && containerTonnes > cargoTonnes)) {
+            properties.setCo2eKg(kgPerTonne * cargoTonnes);
             properties.setCo2eBasis("tonnes");
-        } else if (request.getCargoTeu() != null) {
-            properties.setCo2eKg(kgPerTonne * request.getCargoTeu() * factors.getAverageTonnesPerTeu());
+        } else if (cargoTeu != null) {
+            properties.setCo2eKg(kgPerTonne * cargoTeu * factors.getAverageTonnesPerTeu());
             properties.setCo2eBasis("teu_average_weight");
         }
 
         // A road or rail leg with a TEU count also states its rate per container: the per-tonne rate times the tonnes
         // charged per TEU. Then co2e_kg = co2e_g_per_teu_km × TEU × km / 1000 on every containerised leg, as at sea.
         if (containerTonnes != null) {
-            double chargedTonnes = Math.max(containerTonnes, request.getCargoTonnes() != null ? request.getCargoTonnes() : 0.0);
-            properties.setCo2eGramsPerTeuKm(gramsPerTonneKm * chargedTonnes / request.getCargoTeu());
+            double chargedTonnes = Math.max(containerTonnes, cargoTonnes != null ? cargoTonnes : 0.0);
+            properties.setCo2eGramsPerTeuKm(gramsPerTonneKm * chargedTonnes / cargoTeu);
         }
     }
 
@@ -1265,13 +1357,10 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
             if (leg == null) {
                 throw new IllegalArgumentException("Movement leg " + (i + 1) + " is null.");
             }
-            if (legs.size() > 1 && leg.kind() == LegKind.PICKUP && i != 0) {
-                throw new IllegalArgumentException("Pickup leg " + (i + 1) + " must be the first leg.");
-            }
-            if (legs.size() > 1 && leg.kind() == LegKind.DELIVERY && i != legs.size() - 1) {
-                throw new IllegalArgumentException("Delivery leg " + (i + 1) + " must be the last leg.");
-            }
         }
+
+        // Pickup legs come first and delivery legs last, each run's legs together. Throws when they do not.
+        MovementTopology.build(legs);
 
         for (Map.Entry<String, Coordinate> entry : request.getCoordinates().entrySet()) {
             if (entry.getKey() == null || entry.getKey().isBlank()) {

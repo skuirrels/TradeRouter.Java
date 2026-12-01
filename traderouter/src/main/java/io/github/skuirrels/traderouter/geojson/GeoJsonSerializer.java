@@ -103,6 +103,7 @@ final class GeoJsonSerializer {
         }
         optional(writer, "mode", p.getMode());
         optional(writer, "kind", p.getKind());
+        optional(writer, "run", p.getRun());
         optional(writer, "from", p.getFrom());
         optional(writer, "to", p.getTo());
         optional(writer, "port_hours", p.getPortHours());
@@ -121,6 +122,8 @@ final class GeoJsonSerializer {
         optional(writer, "co2e_g_per_teu_km", p.getCo2eGramsPerTeuKm());
         optional(writer, "co2e_kg", p.getCo2eKg());
         optional(writer, "co2e_basis", p.getCo2eBasis());
+        optional(writer, "cargo_kg", p.getCargoKg());
+        optional(writer, "cargo_teu", p.getCargoTeu());
         optional(writer, "air_service", p.getAirService());
         writer.endObject();
     }

@@ -182,7 +182,9 @@ public final class MovementRequest {
 
     /**
      * Cargo weight in tonnes, gross physical weight, or null. When set, each leg and the totals also report
-     * absolute CO2e in kilograms; otherwise only the per-tonne figures are reported.
+     * absolute CO2e in kilograms; otherwise only the per-tonne figures are reported. Main carriage is charged on it.
+     * A pickup or delivery run is charged on the load worked out from its stops' {@link MovementLeg#stopKg()}, and
+     * stops without a weight share whatever is left of this weight equally.
      */
     public Double getCargoTonnes() {
         return cargoTonnes;
@@ -199,6 +201,8 @@ public final class MovementRequest {
      * the per-TEU rate instead of the per-tonne rate, and road and rail legs are charged on the greater of
      * {@link #getCargoTonnes()} and the GLEC average of 10 t per TEU, since a light container still needs a whole
      * truck or wagon slot. Air legs use {@link #getCargoTonnes()}, or the TEU average when no weight is given.
+     * The count applies to main carriage and to a single pickup or delivery; it is never shared across the stops of
+     * pickup or delivery runs, which carry only the {@link MovementLeg#stopTeu()} stated on them.
      */
     public Double getCargoTeu() {
         return cargoTeu;

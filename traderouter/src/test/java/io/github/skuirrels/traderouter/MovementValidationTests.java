@@ -70,12 +70,27 @@ class MovementValidationTests {
                         "Speed for Road must be finite and positive.*"),
                 invalid("infinite air speed", r -> r.getSpeedsKmh().put(TransportMode.AIR, Double.POSITIVE_INFINITY),
                         "Speed for Air must be finite and positive.*"),
-                invalid("pickup not first", r -> r.getLegs().set(1, new MovementLeg(
-                                Location.fromCoordinate(QUAY), Location.fromCoordinate(FAR_QUAY), TransportMode.SEA, LegKind.PICKUP)),
-                        "Pickup leg 2 must be the first leg.*"),
-                invalid("delivery not last", r -> r.getLegs().set(1, new MovementLeg(
-                                Location.fromCoordinate(QUAY), Location.fromCoordinate(FAR_QUAY), TransportMode.SEA, LegKind.DELIVERY)),
-                        "Delivery leg 2 must be the last leg.*"),
+                invalid("pickup after main carriage", r -> r.getLegs().set(2, new MovementLeg(
+                                Location.fromCoordinate(FAR_QUAY), Location.fromCoordinate(WAREHOUSE), TransportMode.ROAD, LegKind.PICKUP)),
+                        "Pickup leg 3 must come before every main-carriage and delivery leg.*"),
+                invalid("delivery before main carriage", r -> r.getLegs().set(0, new MovementLeg(
+                                Location.fromCoordinate(INLAND), Location.fromCoordinate(QUAY), TransportMode.ROAD, LegKind.DELIVERY)),
+                        "Delivery leg 1 must come after every pickup and main-carriage leg.*"),
+                invalid("run on main carriage", r -> r.getLegs().set(1, new MovementLeg(
+                                Location.fromCoordinate(QUAY), Location.fromCoordinate(FAR_QUAY), TransportMode.SEA).withRun("A")),
+                        "Main-carriage leg 2 cannot belong to a run*"),
+                invalid("stop cargo on main carriage", r -> r.getLegs().set(1, new MovementLeg(
+                                Location.fromCoordinate(QUAY), Location.fromCoordinate(FAR_QUAY), TransportMode.SEA).withStopKg(10.0)),
+                        "Main-carriage leg 2 cannot carry stop cargo*"),
+                invalid("blank run name", r -> r.getLegs().set(0, new MovementLeg(
+                                Location.fromCoordinate(INLAND), Location.fromCoordinate(QUAY), TransportMode.ROAD, LegKind.PICKUP).withRun(" ")),
+                        "Movement leg 1 has a blank run name.*"),
+                invalid("zero stop weight", r -> r.getLegs().set(0, new MovementLeg(
+                                Location.fromCoordinate(INLAND), Location.fromCoordinate(QUAY), TransportMode.ROAD, LegKind.PICKUP).withStopKg(0.0)),
+                        "Stop weight on movement leg 1 must be finite and positive.*"),
+                invalid("NaN stop TEU", r -> r.getLegs().set(2, new MovementLeg(
+                                Location.fromCoordinate(FAR_QUAY), Location.fromCoordinate(WAREHOUSE), TransportMode.ROAD, LegKind.DELIVERY).withStopTeu(Double.NaN)),
+                        "Stop TEU count on movement leg 3 must be finite and positive.*"),
                 invalid("blank coordinate key", r -> r.getCoordinates().put(" ", INLAND),
                         "Movement coordinate keys cannot be blank.*"),
                 invalid("invalid coordinate value", r -> r.getCoordinates().put("XXAAA", new Coordinate(0, 95)),
