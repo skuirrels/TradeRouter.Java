@@ -29,9 +29,12 @@ import io.github.skuirrels.traderouter.ports.AreaFeature;
 import io.github.skuirrels.traderouter.ports.PortParameters;
 import io.github.skuirrels.traderouter.ports.PortProps;
 
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -412,12 +415,22 @@ public final class Program {
         return TradeRoutes.locate(code).coordinate();
     }
 
+    // .NET's invariant N0 and N1 formats, which break an exact half to even.
     private static String n0(double value) {
-        return String.format(Locale.ROOT, "%,.0f", value);
+        return halfEven("#,##0", value);
     }
 
     private static String n1(double value) {
-        return String.format(Locale.ROOT, "%,.1f", value);
+        return halfEven("#,##0.0", value);
+    }
+
+    private static String halfEven(String pattern, double value) {
+        if (!Double.isFinite(value)) {
+            return Double.toString(value);
+        }
+        DecimalFormat format = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.ROOT));
+        format.setRoundingMode(RoundingMode.HALF_EVEN);
+        return format.format(value);
     }
 
     private static void print(String title, String detail) {

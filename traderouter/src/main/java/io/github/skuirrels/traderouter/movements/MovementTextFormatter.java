@@ -3,6 +3,10 @@ package io.github.skuirrels.traderouter.movements;
 import io.github.skuirrels.traderouter.geojson.TradeRouterProperties;
 import io.github.skuirrels.traderouter.passages.Passage;
 
+import static io.github.skuirrels.traderouter.movements.NetNumberFormat.groupedUpToOneDecimal;
+import static io.github.skuirrels.traderouter.movements.NetNumberFormat.n0;
+import static io.github.skuirrels.traderouter.movements.NetNumberFormat.n1;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -147,22 +151,6 @@ final class MovementTextFormatter {
                 n0(movement.totalRailTerminalHours()),
                 n0(movement.totalRailInterchangeHours()),
                 n0(movement.totalBorderHours()));
-    }
-
-    /** Formats a number with thousands separators and no decimals, as the .NET "N0" format does. */
-    static String n0(double value) {
-        return String.format(Locale.ROOT, "%,.0f", value);
-    }
-
-    /** Formats a number with thousands separators and one decimal, as the .NET "N1" format does. */
-    static String n1(double value) {
-        return String.format(Locale.ROOT, "%,.1f", value);
-    }
-
-    /** Formats a number with thousands separators and at most one decimal, as the .NET "#,0.#" format does. */
-    static String groupedUpToOneDecimal(double value) {
-        String text = n1(value);
-        return text.endsWith(".0") ? text.substring(0, text.length() - 2) : text;
     }
 
     private static String formatPassages(List<String> passages) {

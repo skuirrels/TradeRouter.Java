@@ -181,8 +181,8 @@ public final class GoogleRoutesRoadRouteProvider implements RoadRouteProvider {
         if (startGapMeters > maximumSnapDistanceMeters || endGapMeters > maximumSnapDistanceMeters) {
             return failure(
                     RoadRouteStatus.OUTSIDE_COVERAGE,
-                    String.format(Locale.ROOT, "Google Routes snapped an endpoint %.0f m away, beyond the %s m limit.",
-                            Math.max(startGapMeters, endGapMeters), JsonWriter.formatDouble(maximumSnapDistanceMeters)));
+                    "Google Routes snapped an endpoint " + NetNumberFormat.f0(Math.max(startGapMeters, endGapMeters))
+                            + " m away, beyond the " + JsonWriter.formatDouble(maximumSnapDistanceMeters) + " m limit.");
         }
 
         return RoadRouteResult.builder(RoadRouteStatus.SUCCESS, SOURCE_NAME)

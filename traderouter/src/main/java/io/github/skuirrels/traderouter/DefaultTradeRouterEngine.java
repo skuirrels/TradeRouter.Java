@@ -34,6 +34,9 @@ import io.github.skuirrels.traderouter.ports.PortPair;
 import io.github.skuirrels.traderouter.ports.PortParameters;
 import io.github.skuirrels.traderouter.seaareas.SeaArea;
 
+import java.math.RoundingMode;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -221,9 +224,9 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
         }
         if (spread > PORT_LIST_NAMESAKE_KM) {
             throw new IllegalArgumentException(String.format(Locale.ROOT,
-                    "Port code '%s' has %d port-list records up to %,.0f km apart, and UN/LOCODE publishes no position "
+                    "Port code '%s' has %d port-list records up to %s km apart, and UN/LOCODE publishes no position "
                             + "to choose between them. Supply the location as a coordinate.",
-                    code, candidates.size(), spread));
+                    code, candidates.size(), n0(spread)));
         }
         for (Port candidate : candidates) {
             if (candidate.isTerminal()) {
@@ -735,13 +738,13 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
             boolean singleNode, boolean joinedInLength) {
         List<String> ends = new ArrayList<>(2);
         if (originKm > limitKm) {
-            ends.add((originLabel != null ? originLabel : "The origin") + " is " + groupedKm(originKm) + " km");
+            ends.add((originLabel != null ? originLabel : "The origin") + " is " + n0(originKm) + " km");
         }
         if (destinationKm > limitKm) {
             String label = destinationLabel != null
                     ? destinationLabel
                     : ends.isEmpty() ? "The destination" : "the destination";
-            ends.add(label + " is " + groupedKm(destinationKm) + " km");
+            ends.add(label + " is " + n0(destinationKm) + " km");
         }
         if (ends.isEmpty()) {
             return null;
@@ -753,12 +756,7 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
                         ? "The route joins the network there in a straight line, counted in the length, which may cross land and is not a sailed track."
                         : "The route does not run to the requested point, so its length leaves part or all of the gap out.";
         return String.join(" and ", ends) + " from the nearest node of the maritime network, beyond the "
-                + groupedKm(limitKm) + " km networkAccessWarningKm. " + connector;
-    }
-
-    /** Formats like .NET's invariant {@code N0}: no decimals, comma thousands separators, midpoints away from zero. */
-    private static String groupedKm(double km) {
-        return String.format(Locale.ROOT, "%,.0f", km);
+                + n0(limitKm) + " km networkAccessWarningKm. " + connector;
     }
 
     static GeoJsonFeature calculateStraightLeg(
@@ -1024,9 +1022,19 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
         return first == null ? second : second == null ? first : first + " " + second;
     }
 
-    /** A whole number with thousands separators, as .NET's {@code N0} format writes it in the invariant culture. */
+    /**
+     * A whole number with comma thousands separators, as .NET's {@code N0} format writes it in the invariant culture.
+     * Like .NET, it rounds the exact binary value and breaks an exact half to even, so 2.5 is "2", and a negative
+     * value that rounds to zero keeps its sign, as in "-0".
+     */
     static String n0(double value) {
-        return String.format(Locale.ROOT, "%,.0f", value);
+        if (!Double.isFinite(value)) {
+            return Double.toString(value);
+        }
+        // DecimalFormat is not thread-safe, so each call makes its own.
+        DecimalFormat format = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.ROOT));
+        format.setRoundingMode(RoundingMode.HALF_EVEN);
+        return format.format(value);
     }
 
     private static Set<LocationFunction> functionsOf(UnLocode knownLocation, Port knownPort) {

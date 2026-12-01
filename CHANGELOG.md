@@ -19,6 +19,7 @@ Ported from TradeRouter.Net 2.19.0 at `be056ab` (`c80597e`, `8ae9e52`, `67d092f`
 ### Fixed
 
 - The text parser reads every run of whitespace, as .NET's `char.IsWhiteSpace` defines it, as one separator before matching, so a line padded with long runs of spaces is rejected quickly and a run label such as `Pickup[Shipper  A]` is read as `Shipper A`. A line padded with non-ASCII whitespace, such as a no-break space, now parses as it does in .NET.
+- Numbers in `MovementResult.toText()` and in warning and error messages now round an exact half to even, as .NET's invariant `N0`, `N1` and `F0` formats do, instead of up. A movement of 4.5 t now reads `for 4 t of cargo`, as in .NET, where it read `for 5 t`; 2.5 h reads `2 h` and 2.25 reads `2.2`. The sea-rate note, which follows .NET's custom `#,0.#` format, still rounds a half away from zero but now first rounds to 15 significant digits as .NET does, so values such as 99.94999999999999 read `100` instead of `99.9`. Negative values that round to zero still read `-0`, as in .NET. Figures that are not exact halves are unchanged, and the README example is unaffected.
 
 ## [2.18.0] - 2026-11-24
 

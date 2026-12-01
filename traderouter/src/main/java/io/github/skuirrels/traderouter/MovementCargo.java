@@ -4,14 +4,10 @@ import io.github.skuirrels.traderouter.movements.LegKind;
 import io.github.skuirrels.traderouter.movements.MovementLeg;
 import io.github.skuirrels.traderouter.movements.MovementRequest;
 
-import java.math.RoundingMode;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Works out the load on every leg of a movement from the cargo handled at each pickup and delivery stop. A pickup
@@ -125,7 +121,7 @@ final class MovementCargo {
 
         if (limitKg != null && statedKg > limitKg + TOLERANCE_KG) {
             throw new IllegalArgumentException(
-                    "The " + name + " stops add up to " + formatN0(statedKg) + " kg, more than the " + formatN0(limitKg)
+                    "The " + name + " stops add up to " + DefaultTradeRouterEngine.n0(statedKg) + " kg, more than the " + DefaultTradeRouterEngine.n0(limitKg)
                             + " kg the movement carries.");
         }
 
@@ -143,8 +139,8 @@ final class MovementCargo {
                 // Stops left with nothing to carry are almost certainly a data mistake, not empty collections.
                 if (anyKg && total - statedKg <= TOLERANCE_KG) {
                     throw new IllegalArgumentException(
-                            "The " + name + " stops with a weight add up to " + formatN0(statedKg) + " kg, leaving nothing of the "
-                                    + formatN0(total) + " kg the movement carries for " + missing + " stop" + (missing == 1 ? "" : "s")
+                            "The " + name + " stops with a weight add up to " + DefaultTradeRouterEngine.n0(statedKg) + " kg, leaving nothing of the "
+                                    + DefaultTradeRouterEngine.n0(total) + " kg the movement carries for " + missing + " stop" + (missing == 1 ? "" : "s")
                                     + " without one.");
                 }
                 shareKg = (total - statedKg) / missing;
@@ -186,15 +182,5 @@ final class MovementCargo {
 
         boolean estimated = shareKg != null && !anyKg && poolIsEstimate;
         return new SideTotals(sideKg, anyTeu ? sideTeu : null, sideSplit, estimated);
-    }
-
-    /**
-     * Formats a number with thousands separators and no decimals, as the .NET "N0" format does. .NET rounds an exact
-     * half to even, so 2,480.5 is "2,480"; {@code String.format} would round it up.
-     */
-    private static String formatN0(double value) {
-        DecimalFormat format = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.ROOT));
-        format.setRoundingMode(RoundingMode.HALF_EVEN);
-        return format.format(value);
     }
 }
