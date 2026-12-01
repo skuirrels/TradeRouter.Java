@@ -131,10 +131,10 @@ class SeaNetworkAccessWarningTests {
 
     @Test
     void warningRoundsLikeDotNetInvariantN0() {
-        // .NET's N0 rounds midpoints away from zero and groups thousands with commas.
+        // .NET's N0 rounds an exact half to even and groups thousands with commas.
         assertThat(DefaultTradeRouterEngine.describeNetworkAccess(null, 1_084.5, null, 2.5, 0.5, false, true))
-                .isEqualTo("The origin is 1,085 km and the destination is 3 km from the nearest node of the maritime "
-                        + "network, beyond the 1 km networkAccessWarningKm. The route joins the network there in a "
+                .isEqualTo("The origin is 1,084 km and the destination is 2 km from the nearest node of the maritime "
+                        + "network, beyond the 0 km networkAccessWarningKm. The route joins the network there in a "
                         + "straight line, counted in the length, which may cross land and is not a sailed track.");
         assertThat(DefaultTradeRouterEngine.describeNetworkAccess("A", 50.0, "B", 50.0, 50.0, false, true)).isNull();
     }

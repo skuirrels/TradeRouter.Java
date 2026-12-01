@@ -17,6 +17,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.math.RoundingMode;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -59,14 +62,26 @@ class MovementTextTests {
         assertThat(text).contains("planning lower bound");
         assertThat(text).contains("circuity_estimate is a planning estimate");
         assertThat(text).doesNotContain("supplied is");
-        assertThat(text).contains(String.format(Locale.ROOT, "%,.0f", result.totalLength()));
-        assertThat(text).contains(String.format(Locale.ROOT, "%,.1f", result.totalTransitHours()));
-        assertThat(text).contains(String.format(Locale.ROOT, "%,.0f", result.totalCo2eKg()));
+        assertThat(text).contains(halfEven("#,##0", result.totalLength()));
+        assertThat(text).contains(halfEven("#,##0.0", result.totalTransitHours()));
+        assertThat(text).contains(halfEven("#,##0", result.totalCo2eKg()));
         assertThat(text).contains("for 12 t of cargo in 2 TEU");
         assertThat(text).contains("73.4 g per TEU-km on sea legs");
         assertThat(text).as("12 t in 2 TEU is charged at 10 t per TEU inland, in a column wide enough for the basis")
                 .contains("  teu_average_weight");
         assertThat(text).contains("the greater of cargo weight and 10 t per TEU on road and rail legs");
+    }
+
+    @Test
+    void toTextRoundsAnExactHalfToEvenAsDotNetDoes() {
+        MovementPlan plan = MovementPlan
+                .from(Waypoint.port("GBFXT"))
+                .deliverTo(Waypoint.port("NLRTM"), TransportMode.SEA);
+
+        MovementResult result = TradeRoutes.calculateMovement(plan, new TradeRouterOptions(), 4.5, 1.0);
+
+        // .NET's N0 writes 4.5 as "4", not "5".
+        assertThat(result.toText()).contains("for 4 t of cargo in 1 TEU");
     }
 
     @Test
@@ -266,6 +281,13 @@ class MovementTextTests {
             }
         }
         throw new AssertionError("No line starts with " + prefix);
+    }
+
+    // .NET's invariant N0 and N1 formats, which round the exact binary value and break an exact half to even.
+    private static String halfEven(String pattern, double value) {
+        DecimalFormat format = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.ROOT));
+        format.setRoundingMode(RoundingMode.HALF_EVEN);
+        return format.format(value);
     }
 
     private static RoadRouteProvider stubProvider(RoadRouteResult result) {

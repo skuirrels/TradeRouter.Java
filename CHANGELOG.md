@@ -2,6 +2,12 @@
 
 All notable changes to TradeRouter.Java are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Version numbers follow TradeRouter.Net, whose [changelog](https://github.com/skuirrels/TradeRouter.Net/blob/main/CHANGELOG.md) records the same routing, data and emissions changes.
 
+## [Unreleased]
+
+### Fixed
+
+- Numbers in `MovementResult.toText()` and in warning and error messages now round an exact half to even, as .NET's invariant `N0`, `N1` and `F0` formats do, instead of up. A movement of 4.5 t now reads `for 4 t of cargo`, as in .NET, where it read `for 5 t`; 2.5 h reads `2 h` and 2.25 reads `2.2`. The sea-rate note, which follows .NET's custom `#,0.#` format, still rounds a half away from zero but now first rounds to 15 significant digits as .NET does, so values such as 99.94999999999999 read `100` instead of `99.9`. Negative values that round to zero still read `-0`, as in .NET. Figures that are not exact halves are unchanged, and the README example is unaffected.
+
 ## [2.18.0] - 2026-11-24
 
 Ported from TradeRouter.Net 2.18.0 at `4fd891e`. Every embedded data file is byte-identical to TradeRouter.Net 2.18.0.
