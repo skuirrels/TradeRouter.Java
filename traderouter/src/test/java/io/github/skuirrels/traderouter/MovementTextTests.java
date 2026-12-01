@@ -70,6 +70,18 @@ class MovementTextTests {
     }
 
     @Test
+    void toTextRoundsAnExactHalfToEvenAsDotNetDoes() {
+        MovementPlan plan = MovementPlan
+                .from(Waypoint.port("GBFXT"))
+                .deliverTo(Waypoint.port("NLRTM"), TransportMode.SEA);
+
+        MovementResult result = TradeRoutes.calculateMovement(plan, new TradeRouterOptions(), 4.5, 1.0);
+
+        // .NET's N0 writes 4.5 as "4", not "5".
+        assertThat(result.toText()).contains("for 4 t of cargo in 1 TEU");
+    }
+
+    @Test
     void toTextMatchesTheReadmeLayout() {
         MovementPlan plan = MovementPlan
                 .from(Waypoint.place("GBLGW"))
