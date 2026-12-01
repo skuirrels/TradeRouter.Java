@@ -135,7 +135,7 @@ final class RoadLegs {
     }
 
     // .NET's char.IsWhiteSpace: space, line and paragraph separators, U+0009 to U+000D and U+0085.
-    private static boolean isNetWhiteSpace(char c) {
+    static boolean isNetWhiteSpace(char c) {
         return Character.isSpaceChar(c) || (c >= '\t' && c <= '\r') || c == '\u0085';
     }
 

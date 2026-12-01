@@ -10,6 +10,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.ToDoubleFunction;
 
 /**
  * Routed result for a whole movement.
@@ -31,15 +32,52 @@ public final class MovementResult {
     private final Double cargoTonnes;
     private final Double cargoTeu;
     private final Double totalCo2eKg;
+    private final List<Integer> criticalPath;
+    private final List<RunResult> runs;
 
-    /** Creates a movement result and computes its totals. Instances are normally created by the engine. */
+    /**
+     * Creates a movement result and computes its totals. Pickup and delivery legs are grouped into runs by their
+     * {@link MovementLeg#run()} names. Instances are normally created by the engine.
+     */
     public MovementResult(List<LegResult> legs, String units, Double cargoTonnes, Double cargoTeu) {
         this.legs = Collections.unmodifiableList(new ArrayList<>(Objects.requireNonNull(legs, "legs")));
         this.units = Objects.requireNonNull(units, "units");
         this.cargoTonnes = cargoTonnes;
         this.cargoTeu = cargoTeu;
+        this.runs = Collections.unmodifiableList(buildRuns(this.legs));
+
+        // Time follows the slowest run on each side; CO2e per tonne follows the highest-emitting one. The first run
+        // wins a tie, so a movement that is one chain takes every leg in order.
+        List<LegResult> critical = pathThrough(
+                slowest(runs, LegKind.PICKUP, RunResult::transitHours),
+                slowest(runs, LegKind.DELIVERY, RunResult::transitHours));
+        List<Integer> criticalSequences = new ArrayList<>(critical.size());
+        for (LegResult leg : critical) {
+            criticalSequences.add(leg.sequence());
+        }
+        this.criticalPath = Collections.unmodifiableList(criticalSequences);
+
+        // Summed in leg order, as earlier releases did, so a chain's total is unchanged to the last digit.
+        double totalCo2ePerTonne = 0.0;
+        for (LegResult leg : pathThrough(
+                slowest(runs, LegKind.PICKUP, RunResult::co2eKgPerTonne),
+                slowest(runs, LegKind.DELIVERY, RunResult::co2eKgPerTonne))) {
+            totalCo2ePerTonne += leg.co2eKgPerTonne();
+        }
 
         double totalLengthSum = 0.0;
+        double totalCo2e = 0.0;
+        boolean anyAbsolute = false;
+        Map<TransportMode, Double> byMode = new EnumMap<>(TransportMode.class);
+        for (LegResult leg : this.legs) {
+            totalLengthSum += leg.length();
+            if (leg.co2eKg() != null) {
+                totalCo2e += leg.co2eKg();
+                anyAbsolute = true;
+            }
+            byMode.merge(leg.leg().mode(), leg.length(), Double::sum);
+        }
+
         double totalHours = 0.0;
         double totalPort = 0.0;
         double totalOperationalAllowance = 0.0;
@@ -48,12 +86,7 @@ public final class MovementResult {
         double totalRailInterchange = 0.0;
         double totalBorder = 0.0;
         double totalTransit = 0.0;
-        double totalCo2ePerTonne = 0.0;
-        double totalCo2e = 0.0;
-        boolean anyAbsolute = false;
-        Map<TransportMode, Double> byMode = new EnumMap<>(TransportMode.class);
-        for (LegResult leg : this.legs) {
-            totalLengthSum += leg.length();
+        for (LegResult leg : critical) {
             totalHours += leg.durationHours();
             totalPort += leg.portHours();
             totalOperationalAllowance += leg.operationalAllowanceHours();
@@ -62,12 +95,6 @@ public final class MovementResult {
             totalRailInterchange += leg.railInterchangeHours();
             totalBorder += leg.borderHours();
             totalTransit += leg.transitHours();
-            totalCo2ePerTonne += leg.co2eKgPerTonne();
-            if (leg.co2eKg() != null) {
-                totalCo2e += leg.co2eKg();
-                anyAbsolute = true;
-            }
-            byMode.merge(leg.leg().mode(), leg.length(), Double::sum);
         }
 
         this.totalLength = totalLengthSum;
@@ -82,6 +109,65 @@ public final class MovementResult {
         this.lengthByMode = Collections.unmodifiableMap(byMode);
         this.totalCo2eKgPerTonne = totalCo2ePerTonne;
         this.totalCo2eKg = anyAbsolute ? totalCo2e : null;
+    }
+
+    /**
+     * Groups pickup and delivery legs into runs: each side's legs join the side's last run when they share its name,
+     * as the engine reads them, so pickup runs come first and delivery runs after, in leg order.
+     */
+    private static List<RunResult> buildRuns(List<LegResult> legs) {
+        List<List<LegResult>> pickups = new ArrayList<>();
+        List<List<LegResult>> deliveries = new ArrayList<>();
+        for (LegResult leg : legs) {
+            LegKind kind = leg.leg().kind();
+            if (kind == LegKind.MAIN) {
+                continue;
+            }
+            List<List<LegResult>> side = kind == LegKind.PICKUP ? pickups : deliveries;
+            if (!side.isEmpty() && Objects.equals(side.get(side.size() - 1).get(0).run(), leg.run())) {
+                side.get(side.size() - 1).add(leg);
+            } else {
+                List<LegResult> run = new ArrayList<>();
+                run.add(leg);
+                side.add(run);
+            }
+        }
+
+        List<RunResult> runs = new ArrayList<>(pickups.size() + deliveries.size());
+        for (List<LegResult> run : pickups) {
+            runs.add(new RunResult(LegKind.PICKUP, run.get(0).run(), run));
+        }
+        for (List<LegResult> run : deliveries) {
+            runs.add(new RunResult(LegKind.DELIVERY, run.get(0).run(), run));
+        }
+        return runs;
+    }
+
+    /** The legs of a path through the movement: one pickup run, main carriage, then one delivery run. */
+    private List<LegResult> pathThrough(RunResult pickup, RunResult delivery) {
+        List<LegResult> path = new ArrayList<>(legs.size());
+        if (pickup != null) {
+            path.addAll(pickup.legs());
+        }
+        for (LegResult leg : legs) {
+            if (leg.leg().kind() == LegKind.MAIN) {
+                path.add(leg);
+            }
+        }
+        if (delivery != null) {
+            path.addAll(delivery.legs());
+        }
+        return path;
+    }
+
+    private static RunResult slowest(List<RunResult> runs, LegKind kind, ToDoubleFunction<RunResult> measure) {
+        RunResult best = null;
+        for (RunResult run : runs) {
+            if (run.kind() == kind && (best == null || measure.applyAsDouble(run) > measure.applyAsDouble(best))) {
+                best = run;
+            }
+        }
+        return best;
     }
 
     /** Per-leg results in order. */
@@ -99,44 +185,60 @@ public final class MovementResult {
         return totalLength;
     }
 
-    /** Sum of leg travelling hours. */
+    /** Sum of leg travelling hours along {@link #criticalPath()}. */
     public double totalDurationHours() {
         return totalDurationHours;
     }
 
-    /** Sum of port hours across sea legs. */
+    /** Sum of port hours across sea legs along {@link #criticalPath()}. */
     public double totalPortHours() {
         return totalPortHours;
     }
 
-    /** Sum of sea-service operational allowances. */
+    /** Sum of sea-service operational allowances along {@link #criticalPath()}. */
     public double totalOperationalAllowanceHours() {
         return totalOperationalAllowanceHours;
     }
 
-    /** Sum of transshipment connection hours. */
+    /** Sum of transshipment connection hours along {@link #criticalPath()}. */
     public double totalConnectionHours() {
         return totalConnectionHours;
     }
 
-    /** Sum of rail terminal hours. */
+    /** Sum of rail terminal hours along {@link #criticalPath()}. */
     public double totalRailTerminalHours() {
         return totalRailTerminalHours;
     }
 
-    /** Sum of rail interchange hours. */
+    /** Sum of rail interchange hours along {@link #criticalPath()}. */
     public double totalRailInterchangeHours() {
         return totalRailInterchangeHours;
     }
 
-    /** Sum of rail border-crossing hours. */
+    /** Sum of rail border-crossing hours along {@link #criticalPath()}. */
     public double totalBorderHours() {
         return totalBorderHours;
     }
 
-    /** Modelled minimum hours across all legs. */
+    /**
+     * Modelled minimum hours for the movement: the slowest pickup run, then main carriage, then the slowest delivery
+     * run. For a movement that is one chain of legs, this is the sum over every leg.
+     */
     public double totalTransitHours() {
         return totalTransitHours;
+    }
+
+    /**
+     * One-based sequences of the legs the time totals are taken along: every leg of a movement that is one chain,
+     * otherwise the slowest pickup run, main carriage and the slowest delivery run.
+     */
+    public List<Integer> criticalPath() {
+        return criticalPath;
+    }
+
+    /** The movement's pickup runs, then its delivery runs, in leg order. */
+    public List<RunResult> runs() {
+        return runs;
     }
 
     /** Length per transport mode. */
@@ -144,7 +246,12 @@ public final class MovementResult {
         return lengthByMode;
     }
 
-    /** Sum of leg CO2e per tonne of cargo, in kilograms. */
+    /**
+     * CO2e per tonne of cargo, in kilograms, along the highest-emitting path: the pickup run with the most CO2e per
+     * tonne, then main carriage, then the delivery run with the most. A tonne of cargo travels only one pickup and one
+     * delivery run, so the runs are not added together. For a movement that is one chain of legs, this is the sum
+     * over every leg.
+     */
     public double totalCo2eKgPerTonne() {
         return totalCo2eKgPerTonne;
     }
@@ -159,7 +266,9 @@ public final class MovementResult {
         return cargoTeu;
     }
 
-    /** Sum of leg CO2e in kilograms when a cargo weight or TEU count is stated, or null. */
+    /**
+     * Sum of CO2e in kilograms over every leg, when a cargo weight, TEU count or stop weight gives one, or null.
+     */
     public Double totalCo2eKg() {
         return totalCo2eKg;
     }

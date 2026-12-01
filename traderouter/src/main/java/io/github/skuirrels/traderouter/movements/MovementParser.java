@@ -10,18 +10,29 @@ import java.util.regex.Pattern;
 
 /**
  * Parses leg lines in the form
- * {@code [Pickup|Delivery] [from] [port|place|airport|station|terminal|depot] CODE to [...] CODE MODE}.
- * Mode and kind words are validated against {@link TransportMode} and {@link LegKind}.
+ * {@code [Pickup|Delivery][[run]] [from] [port|place|airport|station|terminal|depot] CODE to [...] CODE MODE [N kg] [N TEU]}.
+ * Mode and kind words are validated against {@link TransportMode} and {@link LegKind}. A run label in square
+ * brackets, such as {@code Pickup[A]}, sets {@link MovementLeg#run()}; a trailing weight or TEU count, in either
+ * order, sets {@link MovementLeg#stopKg()} or {@link MovementLeg#stopTeu()}, the cargo collected at the start of a
+ * pickup leg or dropped at the end of a delivery leg.
  */
 public final class MovementParser {
+    // An amount: digits with commas only in groups of three, then an optional decimal part. Digits are any Unicode
+    // decimal digit, as .NET's \d matches; only ASCII digits then parse as an amount.
+    private static final String AMOUNT = "(?:\\p{Nd}{1,3}(?:,\\p{Nd}{3})+|\\p{Nd}+)(?:\\.\\p{Nd}+)?";
+
+    // Java does not allow a group name twice, so a weight after the TEU count is captured as kgAfter.
     private static final Pattern LEG_LINE = Pattern.compile(
-            "^\\s*(?:(?<kind>[a-z]+)\\s+)??(?:from\\s+)?(?:(?<fromKind>port|place|airport|station|terminal|depot)\\s+)?"
+            "^\\s*(?:(?<kind>[a-z]+)(?:\\[(?<run>[^\\[\\]]+)\\])?\\s+)??(?:from\\s+)?"
+                    + "(?:(?<fromKind>port|place|airport|station|terminal|depot)\\s+)?"
                     + "(?<from>[A-Z]{2}[A-Z0-9]{3})\\s+to\\s+(?:(?<toKind>port|place|airport|station|terminal|depot)\\s+)?"
-                    + "(?<to>[A-Z]{2}[A-Z0-9]{3})\\s+(?<mode>[a-z]+)\\s*\\.?\\s*$",
+                    + "(?<to>[A-Z]{2}[A-Z0-9]{3})\\s+(?<mode>[a-z]+)"
+                    + "(?:\\s+(?<kg>" + AMOUNT + ")\\s*kg)?(?:\\s+(?<teu>" + AMOUNT + ")\\s*teu)?"
+                    + "(?:\\s+(?<kgAfter>" + AMOUNT + ")\\s*kg)?\\s*\\.?\\s*$",
             Pattern.CASE_INSENSITIVE);
 
     private static final String EXPECTED_FORM =
-            "[Pickup|Delivery] [port|place|airport|station|terminal|depot] CODE to [port|place|airport|...] CODE Sea|Road|Rail|Air";
+            "[Pickup|Delivery][[run]] [port|place|airport|station|terminal|depot] CODE to [port|place|airport|...] CODE Sea|Road|Rail|Air [N kg] [N TEU], weight and TEU in either order";
 
     private MovementParser() {
     }
@@ -65,7 +76,9 @@ public final class MovementParser {
     }
 
     private static MovementLeg parseLine(String line, int lineNumber) {
-        Matcher match = LEG_LINE.matcher(line);
+        // Adjacent whitespace patterns backtrack over a long run of spaces, so a padded line that does not parse
+        // could take a long time to reject. Every run of whitespace is one separator to the pattern anyway.
+        Matcher match = LEG_LINE.matcher(collapseWhitespace(line));
         if (!match.matches()) {
             throw new MovementFormatException(
                     "Line " + lineNumber + " is not a recognised leg: \"" + line + "\". Expected \"" + EXPECTED_FORM + "\".");
@@ -78,17 +91,80 @@ public final class MovementParser {
                     "Line " + lineNumber + ": unknown leg kind \"" + kindText + "\". Expected Pickup, Delivery or Main."));
         }
 
+        if (match.group("kg") != null && match.group("kgAfter") != null) {
+            throw new MovementFormatException("Line " + lineNumber + " gives a stop weight twice: \"" + line + "\".");
+        }
+
         String modeText = match.group("mode");
         TransportMode mode = TransportMode.tryParse(modeText).orElseThrow(() -> new MovementFormatException(
                 "Line " + lineNumber + ": unknown transport mode \"" + modeText + "\". Expected Sea, Road, Rail or Air."));
 
+        String run = match.group("run");
+        String kg = match.group("kg") != null ? match.group("kg") : match.group("kgAfter");
         return new MovementLeg(
                 match.group("from"),
                 match.group("to"),
                 mode,
                 kind,
                 parseWaypointKind(match.group("fromKind")),
-                parseWaypointKind(match.group("toKind")));
+                parseWaypointKind(match.group("toKind")))
+                .withRun(run != null ? trimSpaces(run) : null)
+                .withStopKg(parseAmount(kg, lineNumber, "kg"))
+                .withStopTeu(parseAmount(match.group("teu"), lineNumber, "TEU"));
+    }
+
+    // Each run of whitespace, as .NET's char.IsWhiteSpace defines it, becomes one space.
+    private static String collapseWhitespace(String line) {
+        StringBuilder collapsed = new StringBuilder(line.length());
+        boolean inWhitespace = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (isNetWhiteSpace(c)) {
+                if (!inWhitespace) {
+                    collapsed.append(' ');
+                }
+                inWhitespace = true;
+            } else {
+                collapsed.append(c);
+                inWhitespace = false;
+            }
+        }
+        return collapsed.toString();
+    }
+
+    // After collapseWhitespace every whitespace character is a space, so .NET's Trim removes only spaces here.
+    private static String trimSpaces(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && text.charAt(start) == ' ') {
+            start++;
+        }
+        while (end > start && text.charAt(end - 1) == ' ') {
+            end--;
+        }
+        return text.substring(start, end);
+    }
+
+    // .NET's char.IsWhiteSpace: space, line and paragraph separators, U+0009 to U+000D and U+0085.
+    private static boolean isNetWhiteSpace(char c) {
+        return Character.isSpaceChar(c) || (c >= '\t' && c <= '\r') || c == '\u0085';
+    }
+
+    private static Double parseAmount(String value, int lineNumber, String unit) {
+        if (value == null) {
+            return null;
+        }
+        // The pattern only admits commas in groups of three, so a typo such as "12,00" fails to match. Like .NET's
+        // invariant number parsing, only ASCII digits are read.
+        String digits = value.replace(",", "");
+        double amount = Double.NaN;
+        if (digits.chars().allMatch(c -> (c >= '0' && c <= '9') || c == '.')) {
+            amount = Double.parseDouble(digits);
+        }
+        if (!(amount > 0)) {
+            throw new MovementFormatException("Line " + lineNumber + ": \"" + value + " " + unit + "\" is not a positive amount.");
+        }
+        return amount;
     }
 
     private static WaypointKind parseWaypointKind(String value) {

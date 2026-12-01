@@ -13,6 +13,9 @@ public final class MovementLeg {
     private final WaypointKind fromKind;
     private final WaypointKind toKind;
     private final AirCargoService airService;
+    private final String run;
+    private final Double stopKg;
+    private final Double stopTeu;
 
     /** Creates a main-carriage leg with unspecified waypoint kinds. */
     public MovementLeg(Location from, Location to, TransportMode mode) {
@@ -44,6 +47,20 @@ public final class MovementLeg {
             WaypointKind fromKind,
             WaypointKind toKind,
             AirCargoService airService) {
+        this(from, to, mode, kind, fromKind, toKind, airService, null, null, null);
+    }
+
+    private MovementLeg(
+            Location from,
+            Location to,
+            TransportMode mode,
+            LegKind kind,
+            WaypointKind fromKind,
+            WaypointKind toKind,
+            AirCargoService airService,
+            String run,
+            Double stopKg,
+            Double stopTeu) {
         this.from = Objects.requireNonNull(from, "from");
         this.to = Objects.requireNonNull(to, "to");
         this.mode = Objects.requireNonNull(mode, "mode");
@@ -51,6 +68,9 @@ public final class MovementLeg {
         this.fromKind = Objects.requireNonNull(fromKind, "fromKind");
         this.toKind = Objects.requireNonNull(toKind, "toKind");
         this.airService = Objects.requireNonNull(airService, "airService");
+        this.run = run;
+        this.stopKg = stopKg;
+        this.stopTeu = stopTeu;
     }
 
     /** Convenience constructor from two location codes. */
@@ -121,8 +141,64 @@ public final class MovementLeg {
         return airService;
     }
 
+    /**
+     * Name of the pickup or delivery run the leg belongs to, or null: one truck, or other vehicle, making one or more
+     * stops. Pickup legs that share a run form one chain, such as a milk run collecting at several places; pickup runs
+     * with different names each end where main carriage starts. Delivery runs mirror this, each starting where main
+     * carriage ends. Legs without a name form a single run, as a single pickup or delivery always has. Main-carriage
+     * legs cannot belong to a run. Names are compared exactly, case included.
+     */
+    public String run() {
+        return run;
+    }
+
+    /**
+     * Cargo weight in kilograms handled at this leg's stop, or null: collected at {@link #from()} on a pickup leg, or
+     * dropped at {@link #to()} on a delivery leg. The load on each leg of a run is worked out from its stops, so it
+     * grows along a milk run and shrinks along a multi-drop. Stops without a weight share whatever is left of the
+     * movement's total weight equally. Main-carriage legs take their cargo from the movement and cannot set it.
+     */
+    public Double stopKg() {
+        return stopKg;
+    }
+
+    /**
+     * Container count in TEU handled at this leg's stop, for a full-container pickup or drop, or null. Works like
+     * {@link #stopKg()}, except that a stop without one carries no containers: the movement's TEU count is not shared
+     * across stops, because collections and drops are usually loose cargo.
+     */
+    public Double stopTeu() {
+        return stopTeu;
+    }
+
+    /**
+     * Returns a copy of this leg that belongs to the named run; see {@link #run()}. Null removes the name. The name is
+     * checked when the movement is validated.
+     */
+    public MovementLeg withRun(String run) {
+        return new MovementLeg(from, to, mode, kind, fromKind, toKind, airService, run, stopKg, stopTeu);
+    }
+
+    /**
+     * Returns a copy of this leg with the cargo weight handled at its stop; see {@link #stopKg()}. Null removes it.
+     * The value is checked when the movement is validated.
+     */
+    public MovementLeg withStopKg(Double stopKg) {
+        return new MovementLeg(from, to, mode, kind, fromKind, toKind, airService, run, stopKg, stopTeu);
+    }
+
+    /**
+     * Returns a copy of this leg with the containers handled at its stop; see {@link #stopTeu()}. Null removes it.
+     * The value is checked when the movement is validated.
+     */
+    public MovementLeg withStopTeu(Double stopTeu) {
+        return new MovementLeg(from, to, mode, kind, fromKind, toKind, airService, run, stopKg, stopTeu);
+    }
+
     @Override
     public String toString() {
-        return kind.displayName() + " " + from + " to " + to + " " + mode.displayName();
+        return run == null
+                ? kind.displayName() + " " + from + " to " + to + " " + mode.displayName()
+                : kind.displayName() + "[" + run + "] " + from + " to " + to + " " + mode.displayName();
     }
 }

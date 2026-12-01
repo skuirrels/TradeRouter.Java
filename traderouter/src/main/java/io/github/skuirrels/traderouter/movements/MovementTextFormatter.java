@@ -25,19 +25,24 @@ final class MovementTextFormatter {
     // The Basis column fits the longest basis, "teu_average_weight", with a space before it.
     static String format(MovementResult movement, boolean includeExplanations) {
         StringBuilder output = new StringBuilder();
+        // The Kind column is 10 wide, as it always was, and widens only when a run label such as "Delivery[12]" needs it.
+        int kindWidth = 10;
+        for (LegResult leg : movement.legs()) {
+            kindWidth = Math.max(kindWidth, formatKind(leg).length() + 1);
+        }
         appendLine(output, String.format(Locale.ROOT,
-                "%-4s%-10s%-6s%-7s%-7s%9s %20s%24s%16s%16s%12s%20s  Choke points",
-                "Leg", "Kind", "Mode", "From", "To", "Distance", "Distance basis", "Modelled transit time", "CO2e rate",
+                "%-4s%s%-6s%-7s%-7s%9s %20s%24s%16s%16s%12s%20s  Choke points",
+                "Leg", padRight("Kind", kindWidth), "Mode", "From", "To", "Distance", "Distance basis", "Modelled transit time", "CO2e rate",
                 "CO2e per tonne", "CO2e total", "Basis"));
         appendLine(output, String.format(Locale.ROOT,
-                "%-34s%9s %20s%24s%16s%16s%12s",
-                "", "", "", "hours", "g per t-km", "kg per t cargo", "kg"));
+                "%s%9s %20s%24s%16s%16s%12s",
+                padRight("", 24 + kindWidth), "", "", "hours", "g per t-km", "kg per t cargo", "kg"));
 
         for (LegResult leg : movement.legs()) {
             appendLine(output, String.format(Locale.ROOT,
-                    "%-4d%-10s%-6s%-7s%-7s%9s %s%20s%24s%16s%16s%12s%20s  %s",
+                    "%-4d%s%-6s%-7s%-7s%9s %s%20s%24s%16s%16s%12s%20s  %s",
                     leg.sequence(),
-                    leg.leg().kind().displayName(),
+                    padRight(formatKind(leg), kindWidth),
                     leg.leg().mode().displayName(),
                     leg.from().label(),
                     leg.to().label(),
@@ -53,8 +58,8 @@ final class MovementTextFormatter {
         }
 
         appendLine(output, String.format(Locale.ROOT,
-                "%-34s%9s %s%20s%24s%16s%16s%12s%20s  %s",
-                "Total",
+                "%s%9s %s%20s%24s%16s%16s%12s%20s  %s",
+                padRight("Total", 24 + kindWidth),
                 n0(movement.totalLength()),
                 movement.units(),
                 "",
@@ -73,6 +78,15 @@ final class MovementTextFormatter {
                 formatRailAllowances(movement),
                 n1(movement.totalTransitHours()),
                 n1(movement.totalTransitHours() / 24.0)));
+        if (movement.criticalPath().size() != movement.legs().size()) {
+            List<String> sequences = new ArrayList<>(movement.criticalPath().size());
+            for (int sequence : movement.criticalPath()) {
+                sequences.add(Integer.toString(sequence));
+            }
+            appendLine(output, String.format(Locale.ROOT,
+                    "%-14s = legs %s: the slowest pickup run, main carriage and the slowest delivery run",
+                    "Critical path", String.join(", ", sequences)));
+        }
         appendFallbackWarnings(output, movement);
 
         if (includeExplanations) {
@@ -183,6 +197,17 @@ final class MovementTextFormatter {
         return String.join(" ", parts);
     }
 
+    // A leg of a named run shows the run after its kind, such as "Pickup[2]".
+    private static String formatKind(LegResult leg) {
+        return leg.run() == null
+                ? leg.leg().kind().displayName()
+                : leg.leg().kind().displayName() + "[" + leg.run() + "]";
+    }
+
+    private static String padRight(String text, int width) {
+        return text.length() >= width ? text : text + " ".repeat(width - text.length());
+    }
+
     private static String formatNullable(Double value) {
         return value == null ? "" : n0(value);
     }
@@ -196,8 +221,20 @@ final class MovementTextFormatter {
             return "CO2e total     = not calculated because cargo weight or TEU count was not supplied";
         }
 
+        // Legs whose load came from their run's stops are charged on that load, not on the movement's weight.
+        boolean runLoads = false;
+        for (LegResult leg : movement.legs()) {
+            TradeRouterProperties properties = leg.feature().properties();
+            if (properties.getCargoKg() != null || properties.getCargoTeu() != null) {
+                runLoads = true;
+                break;
+            }
+        }
+
         if (movement.cargoTeu() == null) {
-            return "CO2e total     = kg of CO2e for this shipment: CO2e per tonne × cargo weight";
+            return runLoads
+                    ? "CO2e total     = kg of CO2e for this shipment: CO2e per tonne × the load each leg carries"
+                    : "CO2e total     = kg of CO2e for this shipment: CO2e per tonne × cargo weight";
         }
 
         Double seaRate = null;
@@ -209,7 +246,8 @@ final class MovementTextFormatter {
         }
         String rate = seaRate != null ? groupedUpToOneDecimal(seaRate) : "the configured";
         return "CO2e total     = kg of CO2e for this shipment: " + rate
-                + " g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs";
+                + " g per TEU-km on sea legs, the greater of cargo weight and 10 t per TEU on road and rail legs, cargo weight on air legs"
+                + (runLoads ? "; pickup and delivery runs are charged on the load each leg carries" : "");
     }
 
     private static void appendLine(StringBuilder output, String line) {
