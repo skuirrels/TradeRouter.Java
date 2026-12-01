@@ -17,6 +17,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.math.RoundingMode;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -59,9 +62,9 @@ class MovementTextTests {
         assertThat(text).contains("planning lower bound");
         assertThat(text).contains("circuity_estimate is a planning estimate");
         assertThat(text).doesNotContain("supplied is");
-        assertThat(text).contains(String.format(Locale.ROOT, "%,.0f", result.totalLength()));
-        assertThat(text).contains(String.format(Locale.ROOT, "%,.1f", result.totalTransitHours()));
-        assertThat(text).contains(String.format(Locale.ROOT, "%,.0f", result.totalCo2eKg()));
+        assertThat(text).contains(halfEven("#,##0", result.totalLength()));
+        assertThat(text).contains(halfEven("#,##0.0", result.totalTransitHours()));
+        assertThat(text).contains(halfEven("#,##0", result.totalCo2eKg()));
         assertThat(text).contains("for 12 t of cargo in 2 TEU");
         assertThat(text).contains("73.4 g per TEU-km on sea legs");
         assertThat(text).as("12 t in 2 TEU is charged at 10 t per TEU inland, in a column wide enough for the basis")
@@ -278,6 +281,13 @@ class MovementTextTests {
             }
         }
         throw new AssertionError("No line starts with " + prefix);
+    }
+
+    // .NET's invariant N0 and N1 formats, which round the exact binary value and break an exact half to even.
+    private static String halfEven(String pattern, double value) {
+        DecimalFormat format = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.ROOT));
+        format.setRoundingMode(RoundingMode.HALF_EVEN);
+        return format.format(value);
     }
 
     private static RoadRouteProvider stubProvider(RoadRouteResult result) {

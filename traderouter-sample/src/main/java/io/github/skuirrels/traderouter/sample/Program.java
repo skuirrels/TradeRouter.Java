@@ -425,6 +425,9 @@ public final class Program {
     }
 
     private static String halfEven(String pattern, double value) {
+        if (!Double.isFinite(value)) {
+            return Double.toString(value);
+        }
         DecimalFormat format = new DecimalFormat(pattern, DecimalFormatSymbols.getInstance(Locale.ROOT));
         format.setRoundingMode(RoundingMode.HALF_EVEN);
         return format.format(value);
