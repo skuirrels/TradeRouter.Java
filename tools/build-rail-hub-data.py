@@ -9,7 +9,9 @@ the UN/LOCODE of the city it serves:
   as the terminal's own city in its state, matched without diacritics, case or full stops, with St, Ste, Ft and Mt
   written out, and never an airport entry ("Apt");
   where several share the name, the nearest placed one within 60 km, else the only one, else the one with most
-  functions when one has more than the rest;
+  functions when one has more than the rest; for the terminal's own city a code placed farther than 60 km is another
+  place of that name and is never taken (Port Elizabeth, NJ is not the Elizabeth Marine Terminal), while a metro city
+  may lie farther (Rochelle is Chicago's);
 - failing both, the nearest port or airport city within 40 km, a city that is both counting as 30 km nearer and one
   that is either as 15 km nearer.
 Names and subdivisions come from the pinned UNECE release; positions from the embedded unlocode.json.gz and its
@@ -76,7 +78,7 @@ def us_codes(release: Path) -> dict[str, dict]:
     codes: dict[str, dict] = {}
     with zipfile.ZipFile(release) as archive:
         for part in PARTS:
-            for row in csv.reader(io.TextIOWrapper(archive.open(part), encoding="latin-1")):
+            for row in csv.reader(io.TextIOWrapper(archive.open(part), encoding="utf-8")):
                 if len(row) < 11 or row[1] != "US" or len(row[2]) != 3 or row[0].strip() == "X":
                     continue
                 codes["US" + row[2]] = {"name": row[4] or row[3], "subdivision": row[5], "function": row[6]}
@@ -100,12 +102,15 @@ class Locator:
         for code, location in codes.items():
             self.by_name.setdefault(folded(location["name"]), []).append(code)
 
-    def named(self, city: str, state: str, lat: float, lon: float) -> str | None:
+    # A metro city may lie beyond NAMED_KM of the terminal; the terminal's own city may not.
+    def named(self, city: str, state: str, lat: float, lon: float, metro: bool = False) -> str | None:
         found = sorted(code for code in self.by_name.get(folded(city), [])
                        if self.codes[code]["subdivision"] == state and not AIRPORT.search(self.codes[code]["name"]))
         near = sorted((distance_km(lat, lon, *self.placed[code]), code) for code in found if code in self.placed)
         if near and near[0][0] <= NAMED_KM:
             return near[0][1]
+        if not metro:
+            found = [code for code in found if code not in self.placed]
         if len(found) == 1:
             return found[0]
         ranked = sorted(found, key=lambda code: (-self.functions(code), code))
@@ -148,7 +153,7 @@ def main() -> None:
         terminal, city, state = text(row.get("TERMINAL")) or "", text(row.get("CITY")) or "", text(row.get("STATE")) or ""
         lat, lon = round(float(row["LAT"]), 5), round(float(row["LON"]), 5)
         metro = re.match(r"^(.+?), ([A-Z]{2})(?: - .+)?$", terminal)
-        code = ((locator.named(metro[1], metro[2], lat, lon) if metro else None)
+        code = ((locator.named(metro[1], metro[2], lat, lon, metro=True) if metro else None)
                 or locator.named(city, state, lat, lon) or locator.city(lat, lon))
         hubs.append({"id": f"ntad-{row['OBJECTID']}", "name": terminal, "country": "US", "code": code,
                      "city": city or None, "state": state or None, "railroads": text(row.get("RAIL_CO")), "lon": lon, "lat": lat})

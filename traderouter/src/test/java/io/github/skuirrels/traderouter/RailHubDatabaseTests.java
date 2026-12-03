@@ -78,5 +78,6 @@ class RailHubDatabaseTests {
             assertThat(unLocodes.getByCode(hub.code()).name()).as(hub.id()).doesNotContainPattern("(?i)\\b(apt|airport)\\b");
         }
         assertThat(hubs.getById("ntad-224").code()).as("NTAD's St. Paul is UNECE's Saint Paul, not South Saint Paul").isEqualTo("USSTP");
+        assertThat(hubs.getById("ntad-127").code()).as("UNECE's Port Elizabeth, NJ is a town 168 km south of the Elizabeth Marine Terminal").isEqualTo("USEWR");
     }
 }

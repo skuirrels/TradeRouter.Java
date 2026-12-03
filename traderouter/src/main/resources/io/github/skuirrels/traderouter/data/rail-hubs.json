@@ -125,7 +125,7 @@
   {"id": "ntad-124", "name": "CN Duluth Intermodal Terminal", "country": "US", "code": "USDLH", "city": "Duluth", "state": "MN", "railroads": "CN", "lon": -92.09875, "lat": 46.75818},
   {"id": "ntad-125", "name": "East St. Louis, IL", "country": "US", "code": "USESL", "city": "East St. Louis", "state": "IL", "railroads": "CSX", "lon": -90.10617, "lat": 38.6418},
   {"id": "ntad-126", "name": "El Paso, TX", "country": "US", "code": "USELP", "city": "El Paso", "state": "TX", "railroads": "BNSF", "lon": -106.48889, "lat": 31.75209},
-  {"id": "ntad-127", "name": "Elizabeth Marine Terminal, NJ - ExpressRail (Port Elizabeth)", "country": "US", "code": "USPEB", "city": "Port Elizabeth", "state": "NJ", "railroads": "CSX, NS", "lon": -74.15596, "lat": 40.67788},
+  {"id": "ntad-127", "name": "Elizabeth Marine Terminal, NJ - ExpressRail (Port Elizabeth)", "country": "US", "code": "USEWR", "city": "Port Elizabeth", "state": "NJ", "railroads": "CSX, NS", "lon": -74.15596, "lat": 40.67788},
   {"id": "ntad-128", "name": "Erail, NJ", "country": "US", "code": "USEZA", "city": "Elizabeth", "state": "NJ", "railroads": "NS", "lon": -74.17603, "lat": 40.65935},
   {"id": "ntad-129", "name": "Fairburn, GA", "country": "US", "code": "USFBN", "city": "Fairburn", "state": "GA", "railroads": "CSX, BNSF", "lon": -84.60275, "lat": 33.54481},
   {"id": "ntad-130", "name": "Fort Lauderdale, FL", "country": "US", "code": "USFLL", "city": "Ft. Lauderdale", "state": "FL", "railroads": "CSX, FEC", "lon": -80.13956, "lat": 26.0856},
