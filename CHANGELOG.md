@@ -2,6 +2,12 @@
 
 All notable changes to TradeRouter.Java are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Version numbers follow TradeRouter.Net, whose [changelog](https://github.com/skuirrels/TradeRouter.Net/blob/main/CHANGELOG.md) records the same routing, data and emissions changes.
 
+## [Unreleased]
+
+### Added
+
+- `UnLocodeDatabase.airports()` lists every UN/LOCODE with the airport function and a coordinate, 8,762 of them, ordered by code, so callers can measure the distance to each airport as they do to the sea ports in `PortDatabase.ports()`. The airport function includes the airport supplement, such as Ningbo (`CNNBO`). UNECE gives the airport function to some city codes that share their IATA code with the airport, such as Rotterdam (`NLRTM`), so the list holds those cities, placed at the city, too. TradeRouter.Net adds the same list as `UnLocodeDatabase.Airports`.
+
 ## [2.19.0] - 2026-12-01
 
 Ported from TradeRouter.Net 2.19.0 at `be056ab` (`c80597e`, `8ae9e52`, `67d092f`). No embedded data changed.
