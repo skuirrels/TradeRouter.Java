@@ -58,6 +58,17 @@ public final class PortDatabase {
     }
 
     /** Every port record, in load order. */
+    public List<Port> all() {
+        return ports;
+    }
+
+    /**
+     * Every port record, in load order.
+     *
+     * @deprecated use {@link #all()}, which reads the same as {@code AirportDatabase.all()}; this is kept until the
+     * next major version.
+     */
+    @Deprecated
     public List<Port> ports() {
         return ports;
     }
