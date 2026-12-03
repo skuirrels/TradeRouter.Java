@@ -9,7 +9,9 @@ import io.github.skuirrels.traderouter.ports.PortDatabase;
 import org.junit.jupiter.api.Test;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,6 +60,18 @@ class AirportDatabaseTests {
     }
 
     @Test
+    void findNearestAirportTakesTheLowestCodeAtASharedPosition() {
+        Coordinate shared = new Coordinate(-88.45, 17.54);
+        AirportDatabase database = new AirportDatabase(List.of(
+                entry("BZTZA", "Belize City Municipal", shared, LocationFunction.AIRPORT),
+                entry("BZZZZ", "Further", new Coordinate(-88.0, 17.0), LocationFunction.AIRPORT),
+                entry("BZINB", "Independence", shared, LocationFunction.AIRPORT)));
+
+        assertThat(database.findNearestAirport(shared).code()).isEqualTo("BZINB");
+        assertThat(database.findNearestAirport(new Coordinate(-88.46, 17.55)).code()).isEqualTo("BZINB");
+    }
+
+    @Test
     void engineListsTheEmbeddedAirportsIncludingSupplementedOnes() {
         AirportDatabase airports = DefaultTradeRouterEngine.getDefault().airports();
 
@@ -67,6 +81,21 @@ class AirportDatabaseTests {
                 .contains("GBLHR", "USJFK", "CNSHA", "CNNBO")
                 .as("Felixstowe is a sea port without an airport").doesNotContain("GBFXT");
         assertThat(airports.findNearestAirport(new Coordinate(-0.4543, 51.4700)).code()).isEqualTo("GBLHR");
+    }
+
+    @Test
+    void engineFindsEachAirportOrTheLowestCodeAtItsPosition() {
+        AirportDatabase airports = DefaultTradeRouterEngine.getDefault().airports();
+        Map<Coordinate, String> lowestAtPosition = new HashMap<>();
+        for (UnLocode airport : airports.all()) {
+            lowestAtPosition.putIfAbsent(airport.coordinate(), airport.code());
+        }
+
+        for (UnLocode airport : airports.all()) {
+            assertThat(airports.findNearestAirport(airport.coordinate()).code()).as(airport.code())
+                    .isEqualTo(lowestAtPosition.get(airport.coordinate()));
+        }
+        assertThat(lowestAtPosition).as("some embedded airports share a position").hasSizeLessThan(airports.count());
     }
 
     @Test

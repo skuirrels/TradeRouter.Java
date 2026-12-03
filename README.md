@@ -348,6 +348,21 @@ System.out.printf("%,.0f %s%n", route.properties().getLength(), route.properties
 
 The port list holds some ports under a code UN/LOCODE does not use, such as `AGSJS` for St John's, Antigua, whose official code is `AGSJO`. A reviewed alias list, [port-code-aliases.json](traderouter/src/main/resources/io/github/skuirrels/traderouter/data/port-code-aliases.json), maps 83 official codes to the port list's record, which `port_dest` then reports under its own code. 22 of them are Chinese and Thai city or port codes whose port-list record is filed under the city's airport code, such as `CNNBO` for the port of Ningbo, held as `CNNGB`, so `TradeRoutes.calculate("CNNBO", "NLRTM")` routes from it. Some upstream port codes occur more than once. A code-only route takes the record nearest the code's UN/LOCODE position; without one, records within 50 km of each other are one port listed twice, such as Nhava Sheva and Jawaharlal Nehru Port under `INNSA`, and the terminal record is taken. It throws only when the records lie further apart and UN/LOCODE has no position to choose between them. Use `DefaultTradeRouterEngine.getDefault().ports().getByCodeCandidates(code)` to inspect those records.
 
+### Ports and airports
+
+`DefaultTradeRouterEngine.getDefault().ports()` holds the sea port list and `airports()` the airports: the UN/LOCODEs with the airport function and a coordinate. Both list their records in `all()`, look one up by code and find the one nearest a position. `ports().ports()` returns the same list as `ports().all()` and is deprecated until the next major version.
+
+```java
+DefaultTradeRouterEngine engine = DefaultTradeRouterEngine.getDefault();
+Port nearestPort = engine.ports().findNearestPort(new Coordinate(4.48, 51.92));
+UnLocode nearestAirport = engine.airports().findNearestAirport(new Coordinate(-0.45, 51.47)); // GBLHR
+for (UnLocode airport : engine.airports().all()) {
+    System.out.println(airport.code() + " " + airport.name());
+}
+```
+
+UNECE gives the airport function to some city codes that share their IATA code with the airport, such as Rotterdam (`NLRTM`), so those cities are airports too, placed at the city. Of airports that share a position, `findNearestAirport` returns the one with the lowest code.
+
 ### Engine or static facade
 
 `DefaultTradeRouterEngine.getDefault()` is a lazily initialised singleton that owns the graph and port index. Register it with your dependency injection container as a `TradeRouterEngine`, or use it directly:

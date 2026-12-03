@@ -8,6 +8,7 @@ import io.github.skuirrels.traderouter.spatial.KdTree;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,8 +45,15 @@ public final class AirportDatabase {
         airports = found.values().stream()
                 .sorted(Comparator.comparing(entry -> normalize(entry.code())))
                 .toList();
-        List<KdItem<UnLocode>> treeItems = new ArrayList<>(airports.size());
+        // One point per position, holding the lowest code there, so airports that share a position resolve by
+        // rule rather than by the tree's layout. Adding 0.0 folds -0.0 into 0.0.
+        Map<List<Double>, UnLocode> byPosition = new LinkedHashMap<>();
         for (UnLocode airport : airports) {
+            Coordinate position = airport.coordinate();
+            byPosition.putIfAbsent(List.of(position.longitude() + 0.0, position.latitude() + 0.0), airport);
+        }
+        List<KdItem<UnLocode>> treeItems = new ArrayList<>(byPosition.size());
+        for (UnLocode airport : byPosition.values()) {
             treeItems.add(new KdItem<>(airport.coordinate(), airport));
         }
         kdTree = new KdTree<>(treeItems);
@@ -75,7 +83,10 @@ public final class AirportDatabase {
         return byCode.get(normalize(code));
     }
 
-    /** Finds the airport nearest to a geographic coordinate, or null when there are none. */
+    /**
+     * Finds the airport nearest to a geographic coordinate, or null when there are none. Of airports that share a
+     * position, the one with the lowest code is returned.
+     */
     public UnLocode findNearestAirport(Coordinate coordinate) {
         KdNode<UnLocode> nearest = kdTree.nearest(coordinate);
         return nearest == null ? null : nearest.value();
