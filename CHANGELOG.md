@@ -2,6 +2,12 @@
 
 All notable changes to TradeRouter.Java are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Version numbers follow TradeRouter.Net, whose [changelog](https://github.com/skuirrels/TradeRouter.Net/blob/main/CHANGELOG.md) records the same routing, data and emissions changes.
 
+## [Unreleased]
+
+### Added
+
+- `DefaultTradeRouterEngine.railHubs()` returns a `RailHubDatabase` of the 241 US rail TOFC/COFC terminals in the BTS National Transportation Atlas Database (public domain), as `ports()` holds the sea ports and `airports()` the airports. Each `RailHub` has NTAD's identifier, name, city, state, railroads and position, and the UN/LOCODE of the city it serves. `all()` lists them, `getById` looks one up, `getByCode` returns the hubs serving a UN/LOCODE (several for a city such as Chicago) and `findNearestRailHub` finds the hub nearest a coordinate. `tools/build-rail-hub-data.py` writes the data, the same file TradeRouter.Net embeds. TradeRouter.Net adds the same as `TradeRouterEngine.RailHubs`.
+
 ## [2.20.0] - 2026-12-03
 
 Ported from TradeRouter.Net 2.20.0 at `e272d23` (`3049730`, `2d78158`, `da86807`, `64da37c`). No embedded data changed.
@@ -290,6 +296,7 @@ First release on Maven Central, ported from TradeRouter.Net 2.0.0 at `de93a0e`.
 - Published as `io.github.skuirrels:traderouter` with sources and Javadoc jars, an `Automatic-Module-Name` of `io.github.skuirrels.traderouter`, reproducible jar timestamps, and the licence, third-party notices and data provenance under `META-INF`. `docs/releasing.md` covers signing and the Central Portal.
 - A JUnit 5 suite asserts the .NET reference figures. A console sample, an OSRM runner script and JMH benchmarks ship as separate modules.
 
+[Unreleased]: https://github.com/skuirrels/TradeRouter.Java/compare/v2.20.0...HEAD
 [2.20.0]: https://github.com/skuirrels/TradeRouter.Java/releases/tag/v2.20.0
 [2.19.0]: https://github.com/skuirrels/TradeRouter.Java/releases/tag/v2.19.0
 [2.18.0]: https://github.com/skuirrels/TradeRouter.Java/releases/tag/v2.18.0

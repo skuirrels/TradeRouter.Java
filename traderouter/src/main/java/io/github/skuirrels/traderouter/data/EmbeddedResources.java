@@ -4,6 +4,8 @@ import io.github.skuirrels.traderouter.common.Coordinate;
 import io.github.skuirrels.traderouter.graph.MaritimeGraph;
 import io.github.skuirrels.traderouter.json.JsonParser;
 import io.github.skuirrels.traderouter.locations.LocationFunction;
+import io.github.skuirrels.traderouter.locations.RailHub;
+import io.github.skuirrels.traderouter.locations.RailHubDatabase;
 import io.github.skuirrels.traderouter.locations.UnLocode;
 import io.github.skuirrels.traderouter.locations.UnLocodeDatabase;
 import io.github.skuirrels.traderouter.ports.Port;
@@ -261,6 +263,32 @@ public final class EmbeddedResources {
             }
         }
         return Map.copyOf(result);
+    }
+
+    /**
+     * Loads {@code rail-hubs.json}, the United States' rail TOFC/COFC terminals in the BTS National Transportation
+     * Atlas Database, each with the UN/LOCODE of the city it serves; {@code tools/build-rail-hub-data.py} writes it.
+     */
+    public static RailHubDatabase loadRailHubs() {
+        String text = readTextResource("rail-hubs.json");
+        if (text == null) {
+            throw new IllegalStateException("Embedded resource 'rail-hubs.json' not found.");
+        }
+
+        List<RailHub> hubs = new ArrayList<>();
+        for (Object item : JsonParser.asArray(JsonParser.parse(text))) {
+            Map<String, Object> entry = JsonParser.asObject(item);
+            hubs.add(new RailHub(
+                    required(entry, "id", "Rail hub without an id."),
+                    required(entry, "name", "Rail hub without a name."),
+                    required(entry, "country", "Rail hub without a country."),
+                    JsonParser.asString(entry.get("code")),
+                    JsonParser.asString(entry.get("city")),
+                    JsonParser.asString(entry.get("state")),
+                    JsonParser.asString(entry.get("railroads")),
+                    new Coordinate(JsonParser.asDouble(entry.get("lon")), JsonParser.asDouble(entry.get("lat")))));
+        }
+        return new RailHubDatabase(hubs);
     }
 
     /** Loads and builds the {@link PortDatabase} from the embedded {@code ports.json.gz} dataset. */
