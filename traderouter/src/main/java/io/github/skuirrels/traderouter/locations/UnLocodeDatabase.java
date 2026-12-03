@@ -19,17 +19,13 @@ public final class UnLocodeDatabase {
     public UnLocodeDatabase(Iterable<UnLocode> entries) {
         Objects.requireNonNull(entries, "entries");
         byCode = new HashMap<>();
-        int withCoordinates = 0;
         for (UnLocode entry : entries) {
             byCode.put(normalize(entry.code()), entry);
-            if (entry.hasCoordinate()) {
-                withCoordinates++;
-            }
         }
-        countWithCoordinates = withCoordinates;
+        countWithCoordinates = (int) byCode.values().stream().filter(UnLocode::hasCoordinate).count();
         airports = byCode.values().stream()
                 .filter(entry -> entry.isAirport() && entry.hasCoordinate())
-                .sorted(Comparator.comparing(UnLocode::code))
+                .sorted(Comparator.comparing(entry -> normalize(entry.code())))
                 .toList();
     }
 

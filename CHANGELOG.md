@@ -6,7 +6,7 @@ All notable changes to TradeRouter.Java are recorded here. The format follows [K
 
 ### Added
 
-- `UnLocodeDatabase.airports()` lists every UN/LOCODE with the airport function and a coordinate, 8,762 of them, ordered by code, so callers can measure the distance to each airport as they do to the sea ports in `PortDatabase.ports()`. The airport function includes the airport supplement, such as Ningbo (`CNNBO`). UNECE gives the airport function to some city codes that share their IATA code with the airport, such as Rotterdam (`NLRTM`), so the list holds those cities, placed at the city, too. TradeRouter.Net adds the same list as `UnLocodeDatabase.Airports`.
+- `UnLocodeDatabase.airports()` lists every UN/LOCODE with the airport function and a coordinate, 8,762 of them, ordered by code, so callers can measure the distance to each airport as they do to the sea ports in `PortDatabase.ports()`. The airport function includes the airport supplement, such as Ningbo (`CNNBO`). UNECE gives the airport function to some city codes that share their IATA code with the airport, such as Rotterdam (`NLRTM`), so the list holds those cities, placed at the city, too. `countWithCoordinates()` no longer counts entries that a later duplicate replaces. TradeRouter.Net adds the same list as `UnLocodeDatabase.Airports`.
 
 ## [2.19.0] - 2026-12-01
 

@@ -24,6 +24,16 @@ class UnLocodeAirportsTests {
 
         assertThat(database.airports()).extracting(UnLocode::code).containsExactly("GBLHR", "GBMAN");
         assertThat(database.airports().get(1).name()).as("a later duplicate replaces an earlier one").isEqualTo("Manchester Airport");
+        assertThat(database.countWithCoordinates()).as("the replaced Manchester entry is no longer held").isEqualTo(3);
+    }
+
+    @Test
+    void airportsOrderCodesWhateverTheirCase() {
+        UnLocodeDatabase database = new UnLocodeDatabase(List.of(
+                new UnLocode("ZWHRE", "Harare", new Coordinate(31.09, -17.93), Set.of(LocationFunction.AIRPORT)),
+                new UnLocode("gbabc", "Lower-case", new Coordinate(-1, 52), Set.of(LocationFunction.AIRPORT))));
+
+        assertThat(database.airports()).extracting(UnLocode::code).containsExactly("gbabc", "ZWHRE");
     }
 
     @Test
