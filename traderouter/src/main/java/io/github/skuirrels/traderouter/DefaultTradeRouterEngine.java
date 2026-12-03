@@ -10,6 +10,7 @@ import io.github.skuirrels.traderouter.geojson.GeoJsonGeometry;
 import io.github.skuirrels.traderouter.geojson.TradeRouterProperties;
 import io.github.skuirrels.traderouter.graph.MaritimeGraph;
 import io.github.skuirrels.traderouter.graph.PathResult;
+import io.github.skuirrels.traderouter.locations.AirportDatabase;
 import io.github.skuirrels.traderouter.locations.LocationFunction;
 import io.github.skuirrels.traderouter.locations.UnLocode;
 import io.github.skuirrels.traderouter.locations.UnLocodeDatabase;
@@ -81,6 +82,7 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
     private final Lazy<PortDatabase> lazyPorts;
     private final String maritimeDistanceSource;
     private final Lazy<UnLocodeDatabase> lazyUnLocodes = new Lazy<>(EmbeddedResources::loadUnLocodes);
+    private final Lazy<AirportDatabase> lazyAirports = new Lazy<>(() -> AirportDatabase.fromUnLocodes(unLocodes()));
     private final Lazy<Map<String, String>> lazyPortCodeAliases = new Lazy<>(EmbeddedResources::loadPortCodeAliases);
     private final Lazy<MaritimeGraph> lazyRailGraph = new Lazy<>(EmbeddedResources::loadRailGraph);
 
@@ -142,6 +144,14 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
     /** The embedded UN/LOCODE list, used to resolve movement locations that are not sea ports. */
     public UnLocodeDatabase unLocodes() {
         return lazyUnLocodes.get();
+    }
+
+    /**
+     * The airports: the embedded UN/LOCODEs with the airport function and a coordinate, indexed as {@link #ports()}
+     * indexes the sea ports.
+     */
+    public AirportDatabase airports() {
+        return lazyAirports.get();
     }
 
     /**

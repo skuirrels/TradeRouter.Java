@@ -2,6 +2,21 @@
 
 All notable changes to TradeRouter.Java are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Version numbers follow TradeRouter.Net, whose [changelog](https://github.com/skuirrels/TradeRouter.Net/blob/main/CHANGELOG.md) records the same routing, data and emissions changes.
 
+## [Unreleased]
+
+### Added
+
+- `DefaultTradeRouterEngine.airports()` returns an `AirportDatabase`, which holds the embedded UN/LOCODEs with the airport function and a coordinate, 8,762 of them, as `ports()` holds the sea ports. `all()` lists them by code, `getByCode` looks one up and `findNearestAirport` finds the airport nearest a coordinate on the same spherical KD-tree as `findNearestPort`. The airport function includes the airport supplement, such as Ningbo (`CNNBO`). UNECE gives the airport function to some city codes that share their IATA code with the airport, such as Rotterdam (`NLRTM`), so those cities are airports too, placed at the city. `AirportDatabase.fromUnLocodes` builds one from another UN/LOCODE list. Of airports that share a position, `findNearestAirport` returns the one with the lowest code. TradeRouter.Net adds the same as `TradeRouterEngine.Airports`.
+- `PortDatabase.all()` lists every port record in load order, so ports and airports read alike: `ports().all()` and `airports().all()`.
+
+### Deprecated
+
+- `PortDatabase.ports()`, which returns the same list as `all()`. It stays until the next major version.
+
+### Fixed
+
+- `UnLocodeDatabase.countWithCoordinates()` no longer counts entries that a later duplicate replaces.
+
 ## [2.19.0] - 2026-12-01
 
 Ported from TradeRouter.Net 2.19.0 at `be056ab` (`c80597e`, `8ae9e52`, `67d092f`). No embedded data changed.

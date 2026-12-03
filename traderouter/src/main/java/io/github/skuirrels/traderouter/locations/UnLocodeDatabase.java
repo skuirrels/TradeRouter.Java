@@ -1,5 +1,6 @@
 package io.github.skuirrels.traderouter.locations;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -16,14 +17,10 @@ public final class UnLocodeDatabase {
     public UnLocodeDatabase(Iterable<UnLocode> entries) {
         Objects.requireNonNull(entries, "entries");
         byCode = new HashMap<>();
-        int withCoordinates = 0;
         for (UnLocode entry : entries) {
             byCode.put(normalize(entry.code()), entry);
-            if (entry.hasCoordinate()) {
-                withCoordinates++;
-            }
         }
-        countWithCoordinates = withCoordinates;
+        countWithCoordinates = (int) byCode.values().stream().filter(UnLocode::hasCoordinate).count();
     }
 
     /** Number of entries. */
@@ -34,6 +31,11 @@ public final class UnLocodeDatabase {
     /** Number of entries that carry coordinates. */
     public int countWithCoordinates() {
         return countWithCoordinates;
+    }
+
+    /** The entries held, one per code. */
+    Collection<UnLocode> entries() {
+        return byCode.values();
     }
 
     /** Looks up a code, case-insensitively, returning null when absent. */
