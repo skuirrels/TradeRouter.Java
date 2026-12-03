@@ -11,6 +11,7 @@ import io.github.skuirrels.traderouter.geojson.TradeRouterProperties;
 import io.github.skuirrels.traderouter.graph.MaritimeGraph;
 import io.github.skuirrels.traderouter.graph.PathResult;
 import io.github.skuirrels.traderouter.locations.AirportDatabase;
+import io.github.skuirrels.traderouter.locations.RailHubDatabase;
 import io.github.skuirrels.traderouter.locations.LocationFunction;
 import io.github.skuirrels.traderouter.locations.UnLocode;
 import io.github.skuirrels.traderouter.locations.UnLocodeDatabase;
@@ -85,6 +86,7 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
     private final Lazy<AirportDatabase> lazyAirports = new Lazy<>(() -> AirportDatabase.fromUnLocodes(unLocodes()));
     private final Lazy<Map<String, String>> lazyPortCodeAliases = new Lazy<>(EmbeddedResources::loadPortCodeAliases);
     private final Lazy<MaritimeGraph> lazyRailGraph = new Lazy<>(EmbeddedResources::loadRailGraph);
+    private final Lazy<RailHubDatabase> lazyRailHubs = new Lazy<>(EmbeddedResources::loadRailHubs);
 
     /** The default global instance with the embedded Marnet and ports datasets, created lazily on first use. */
     public static DefaultTradeRouterEngine getDefault() {
@@ -152,6 +154,14 @@ public final class DefaultTradeRouterEngine implements TradeRouterEngine {
      */
     public AirportDatabase airports() {
         return lazyAirports.get();
+    }
+
+    /**
+     * The freight rail hubs: the United States' rail TOFC/COFC terminals in the BTS National Transportation Atlas
+     * Database, each with the UN/LOCODE of the city it serves, indexed as {@link #ports()} indexes the sea ports.
+     */
+    public RailHubDatabase railHubs() {
+        return lazyRailHubs.get();
     }
 
     /**
