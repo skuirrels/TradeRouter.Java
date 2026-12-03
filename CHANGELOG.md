@@ -2,7 +2,9 @@
 
 All notable changes to TradeRouter.Java are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Version numbers follow TradeRouter.Net, whose [changelog](https://github.com/skuirrels/TradeRouter.Net/blob/main/CHANGELOG.md) records the same routing, data and emissions changes.
 
-## [Unreleased]
+## [2.20.0] - 2026-12-03
+
+Ported from TradeRouter.Net 2.20.0 at `e272d23` (`3049730`, `2d78158`, `da86807`, `64da37c`). No embedded data changed.
 
 ### Added
 
@@ -288,6 +290,7 @@ First release on Maven Central, ported from TradeRouter.Net 2.0.0 at `de93a0e`.
 - Published as `io.github.skuirrels:traderouter` with sources and Javadoc jars, an `Automatic-Module-Name` of `io.github.skuirrels.traderouter`, reproducible jar timestamps, and the licence, third-party notices and data provenance under `META-INF`. `docs/releasing.md` covers signing and the Central Portal.
 - A JUnit 5 suite asserts the .NET reference figures. A console sample, an OSRM runner script and JMH benchmarks ship as separate modules.
 
+[2.20.0]: https://github.com/skuirrels/TradeRouter.Java/releases/tag/v2.20.0
 [2.19.0]: https://github.com/skuirrels/TradeRouter.Java/releases/tag/v2.19.0
 [2.18.0]: https://github.com/skuirrels/TradeRouter.Java/releases/tag/v2.18.0
 [2.17.0]: https://github.com/skuirrels/TradeRouter.Java/releases/tag/v2.17.0
