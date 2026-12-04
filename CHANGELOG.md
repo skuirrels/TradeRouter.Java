@@ -2,6 +2,16 @@
 
 All notable changes to TradeRouter.Java are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Version numbers follow TradeRouter.Net, whose [changelog](https://github.com/skuirrels/TradeRouter.Net/blob/main/CHANGELOG.md) records the same routing, data and emissions changes.
 
+## [Unreleased]
+
+Ported from TradeRouter.Net 2.22.0 at `c5fa4c8` (`971ba9d`, `ae44983`, `d7cb3c7`). The embedded `unlocode-supplement.json.gz` is byte-identical to TradeRouter.Net 2.22.0's.
+
+### Fixed
+
+- Twelve airport codes are now placed at their airports. Their UNECE or generated GeoNames positions lay 72 to 4,390 km away, so air legs to them were routed to the wrong place without an error. Boa Vista, Cape Verde (`CVBVC`), was placed at Boa Vista in Brazil, Wuhai (`CNWAA`) 1,404 km away and Tongren Fenhuang Apt (`CNTEN`) at Tongren in Qinghai. Aksu (`CNAKU`), Golmud (`CNGOQ`), Viru Viru (`BOVVI`), Loreto (`MXLTO`), Popayan (`COPPN`), Cauayan (`PHCYZ`), Shimojishima (`JPSHI`), Gassim (`SAELQ`) and Kilimanjaro (`TZJRO`) move 72 to 617 km. Each reviewed row in the coordinate supplement cites the OurAirports airport carrying the code's IATA code. A Lisbon to Boa Vista air leg is now 2,845 km rather than 6,555 km.
+- Incheon Intl Apt/Seoul (`KRICN`) is now at Incheon International Airport on Yeongjong Island. UNECE placed it on the mainland, 24 km east.
+- The README gives 1,484 added-code fills in the location section, where it said 1,485; one of them was replaced by the reviewed Port of Palm Beach row in 2.18.0.
+
 ## [2.21.0] - 2026-12-03
 
 Ported from TradeRouter.Net 2.21.0 at `b3b8563` (`3c52ba2`, `225131f`). Adds the embedded `rail-hubs.json`, byte-identical to TradeRouter.Net's.
