@@ -50,7 +50,7 @@ Sea-port rows whose `source` names a Wikidata item take their position from [Wik
 
 ## OurAirports
 
-Airport rows in the UN/LOCODE coordinate supplement whose `source` begins `Airport fill, OurAirports` take their position from the [OurAirports data](https://ourairports.com/data/) `airports.csv`, which OurAirports releases into the public domain. The file used, retrieved on 30 October 2026, is pinned in [the fill script's manifest](tools/airport-coordinate-sources.json).
+Airport rows in the UN/LOCODE coordinate supplement whose `source` begins `Airport fill, OurAirports` take their position from the [OurAirports data](https://ourairports.com/data/) `airports.csv`, which OurAirports releases into the public domain. The file used, retrieved on 30 October 2026, is pinned in [the fill script's manifest](tools/airport-coordinate-sources.json). Reviewed rows whose `source` begins `OurAirports ` take their position from the same data, retrieved on 4 December 2026, whose SHA-256 is recorded in [DATA_PROVENANCE.md](DATA_PROVENANCE.md).
 
 ## GeoNames
 
